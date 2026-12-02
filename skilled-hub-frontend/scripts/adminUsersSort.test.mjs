@@ -109,7 +109,15 @@ function testPreviousTechReturnsNullWhenAloneOrEmpty() {
   assert.strictEqual(previousTechnicianInList([company(9, 'Only Co')], 9, 'user', 'asc'), null);
 }
 
+function testNeighborsWhenCurrentTechNotInList() {
+  // Sorted by name asc: Amy, Bea, Carl; id 99 was filtered out.
+  const rows = [tech(1, 'Carl'), tech(2, 'Amy'), tech(3, 'Bea')];
+  assert.strictEqual(nextTechnicianInList(rows, 99, 'user', 'asc').id, 2, 'next -> first tech');
+  assert.strictEqual(previousTechnicianInList(rows, 99, 'user', 'asc').id, 1, 'prev -> last tech');
+}
+
 testSortByNameDesc();
+testNeighborsWhenCurrentTechNotInList();
 testSortByLastContactedAsc();
 testNextTechFollowsSortedOrderNotCensusOrder();
 testNextTechSkipsCompaniesAndWraps();

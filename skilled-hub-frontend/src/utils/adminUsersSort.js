@@ -111,7 +111,9 @@ export function previousTechnicianInList(rows, currentId, sortKey = 'user', sort
 
   const currentKey = currentId == null ? null : String(currentId);
   const idx = techs.findIndex((u) => String(u.id) === currentKey);
-  const prev = techs[(idx - 1 + techs.length) % techs.length];
+  // Current tech filtered out of the list: previous lands on the last tech.
+  const from = idx === -1 ? 0 : idx;
+  const prev = techs[(from - 1 + techs.length) % techs.length];
   if (!prev || String(prev.id) === currentKey) return null;
   return prev;
 }
