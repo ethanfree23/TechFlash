@@ -78,6 +78,11 @@ function testAdminUsersPagePushesFooterBelowFold() {
   assert.doesNotMatch(table, /break-words/);
   assert.match(page, /role: 'all'/);
   assert.doesNotMatch(page, /getApiRoleForTab/);
+  // Regression: the page must not fire the heavy platform-insights drill-down
+  // (per-technician count queries server-side) or refetch the whole census on
+  // every tab switch via visibilitychange — both made /admin/users feel slow.
+  assert.doesNotMatch(page, /getPlatformInsights/);
+  assert.doesNotMatch(page, /visibilitychange/);
 }
 
 testPageSizeOptions();

@@ -463,7 +463,13 @@ export function computeKpis(enriched, techInsights = null) {
     techVerified = items.filter((t) => t.background_verified).length;
     techPending = items.length - techVerified;
   } else {
+    // Derived from the list payload already loaded — fetching
+    // platform_insights for this (thousands of per-tech queries on the server)
+    // made the page load slowly just to count verified technicians.
     techPending = technicians.filter((u) => u.isPendingVerification).length;
+    techVerified = technicians.filter(
+      (u) => u.verification && u.verification.pending === false
+    ).length;
   }
 
   return {
