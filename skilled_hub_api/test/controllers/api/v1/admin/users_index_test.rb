@@ -451,6 +451,60 @@ module Api
           assert_nil rows.fetch(no_photo.id)["avatar_url"]
         end
 
+        test "index does not create technician_onboarding records as a side effect" do
+          admin = create_admin_user!("admin-index-guided-cheap@example.com")
+          technician = create_technician!(
+            email: "tech-guided-cheap@example.com",
+            first_name: "Guided",
+            last_name: "Cheap",
+            phone: "713-555-0704",
+            trade_type: "Electrician"
+          )
+          assert_nil TechnicianOnboarding.find_by(user_id: technician.id)
+
+          assert_no_changes -> { TechnicianOnboarding.count } do
+            get "/api/v1/admin/users", headers: auth_header_for(admin)
+          end
+          assert_response :ok
+
+          row = JSON.parse(response.body).fetch("users").find { |u| u["id"] == technician.id }
+          guided = row.fetch("guided_onboarding")
+          assert_equal "not_started", guided["status"]
+          assert_equal 0, guided["percent"]
+          assert_equal 0, guided["sections_complete"]
+          assert_equal 5, guided["sections_total"]
+          assert_equal false, guided["required"]
+        end
+
+        test "index guided_onboarding reflects the preloaded record without full progress" do
+          admin = create_admin_user!("admin-index-guided-record@example.com")
+          technician = create_technician!(
+            email: "tech-guided-record@example.com",
+            first_name: "Guided",
+            last_name: "Record",
+            phone: "713-555-0705",
+            trade_type: "Electrician"
+          )
+          record = TechnicianOnboarding.ensure_for!(technician)
+          record.update!(
+            status: "in_progress",
+            current_section: "verification",
+            completed_sections: %w[profile verification],
+            last_activity_at: Time.zone.now
+          )
+
+          get "/api/v1/admin/users", headers: auth_header_for(admin)
+          assert_response :ok
+
+          row = JSON.parse(response.body).fetch("users").find { |u| u["id"] == technician.id }
+          guided = row.fetch("guided_onboarding")
+          assert_equal "in_progress", guided["status"]
+          assert_equal "verification", guided["current_section"]
+          assert_equal 40, guided["percent"]
+          assert_equal 2, guided["sections_complete"]
+          assert guided["last_activity_at"].present?
+        end
+
         private
 
         def create_admin_user!(email)

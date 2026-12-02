@@ -46,13 +46,14 @@ module Api
           sessions = AiSmsSession.live.where(user_id: ids).order(created_at: :desc, id: :desc)
           session_by_user = {}
           sessions.each { |session| session_by_user[session.user_id] ||= session }
+          guided_enabled = TechnicianGuidedOnboarding.enabled?
           payload = users.map do |user|
             list_item(user).merge(
               logins_last_30_days: counts[user.id].to_i,
               last_login_at: last_logins[user.id]&.iso8601,
               verification: inventories[user.id],
               activation: activation_list_payload(user, activations[user.id], onboardings[user.id]),
-              guided_onboarding: guided_onboarding_list_payload(user),
+              guided_onboarding: guided_onboarding_list_payload(user, enabled: guided_enabled),
               ai_sms_session: session_by_user[user.id]&.as_admin_json
             )
           end
@@ -641,22 +642,41 @@ module Api
           }
         end
 
-        def guided_onboarding_list_payload(user)
+        # Cheap list payload derived only from the preloaded technician_onboarding
+        # row. The full TechnicianOnboardingProgress.summary_for does a
+        # find_or_create write, a non-preloaded verification inventory (3 queries),
+        # assessment/catalog and job-alert lookups, and PlatformSetting reads —
+        # per user, for 400+ rows. The list UI only uses `status` (tab counts /
+        # filters); the detail page loads the full summary for one user.
+        def guided_onboarding_list_payload(user, enabled: nil)
           return nil unless user.technician?
 
           record = user.technician_onboarding
-          summary = TechnicianOnboardingProgress.summary_for(user)
+          enabled = TechnicianGuidedOnboarding.enabled? if enabled.nil?
+          sections = %w[profile verification notifications billing membership]
+          completed = Array(record&.completed_sections).map(&:to_s) & sections
+          sections_complete = completed.size
+          required =
+            if !enabled || record.blank?
+              false
+            elsif record.required_by_admin_at.present?
+              true
+            elsif record.status == "completed" && record.completed_at.present?
+              false
+            else
+              true
+            end
           {
-            status: summary[:status],
-            required: summary[:required],
-            percent: summary[:percent],
-            current_section: summary[:current_section],
-            completed_at: summary[:completed_at],
-            last_activity_at: summary[:last_activity_at],
-            grandfathered: summary[:grandfathered],
+            status: record&.status.presence || "not_started",
+            required: required,
+            percent: ((sections_complete.to_f / sections.size) * 100).round,
+            current_section: record&.current_section.presence || "welcome",
+            completed_at: record&.completed_at&.iso8601,
+            last_activity_at: record&.last_activity_at&.iso8601,
+            grandfathered: record&.grandfathered_at.present?,
             required_by_admin: record&.required_by_admin_at.present?,
-            sections_complete: summary[:sections_complete],
-            sections_total: summary[:sections_total]
+            sections_complete: sections_complete,
+            sections_total: sections.size
           }
         rescue StandardError => e
           Rails.logger.warn("guided_onboarding_list_payload user=#{user.id}: #{e.class} #{e.message}")

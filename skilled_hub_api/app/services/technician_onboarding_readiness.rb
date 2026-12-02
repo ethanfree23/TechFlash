@@ -3,29 +3,57 @@
 # Actionable onboarding checklist for technician activation CRM.
 # Reuses TechnicianVerificationInventory for verification facts — does not invent a parallel source of truth.
 class TechnicianOnboardingReadiness
-  def self.call(user, inventory: nil, activation: nil)
-    new(user, inventory: inventory, activation: activation).to_h
+  def self.call(user, inventory: nil, activation: nil, assessment_result: nil, assessment_result_preloaded: false)
+    new(
+      user,
+      inventory: inventory,
+      activation: activation,
+      assessment_result: assessment_result,
+      assessment_result_preloaded: assessment_result_preloaded
+    ).to_h
   end
 
   def self.preload_for(users, inventories: nil, activations: nil)
     users = Array(users)
     inventories ||= TechnicianVerificationInventory.preload_for(users)
     activations ||= TechnicianActivation.where(user_id: users.map(&:id)).index_by(&:user_id)
+    assessment_results = latest_assessment_results_by_profile(users)
 
     users.each_with_object({}) do |user, hash|
       hash[user.id] = call(
         user,
         inventory: inventories[user.id],
-        activation: activations[user.id]
+        activation: activations[user.id],
+        assessment_result: assessment_results[user.technician_profile&.id],
+        assessment_result_preloaded: true
       )
     end
   end
 
-  def initialize(user, inventory: nil, activation: nil)
+  # One query for the latest assessment result per profile, instead of one
+  # query per technician (assessment_result was hit for every list row even
+  # though assessments are not required for activation).
+  def self.latest_assessment_results_by_profile(users)
+    profile_ids = users.map { |user| user.technician_profile&.id }.compact
+    return {} if profile_ids.empty?
+
+    results = TechnicianAssessmentResult
+      .where(technician_profile_id: profile_ids)
+      .order(completed_at: :desc, id: :desc)
+    by_profile = {}
+    results.each do |result|
+      by_profile[result.technician_profile_id] ||= result
+    end
+    by_profile
+  end
+
+  def initialize(user, inventory: nil, activation: nil, assessment_result: nil, assessment_result_preloaded: false)
     @user = user
     @profile = user&.technician_profile
     @inventory = inventory
     @activation = activation
+    @assessment_result = assessment_result
+    @assessment_result_loaded = assessment_result_preloaded
   end
 
   def to_h
@@ -166,7 +194,10 @@ class TechnicianOnboardingReadiness
   end
 
   def assessment_result
-    @assessment_result ||= @profile.technician_assessment_results.order(completed_at: :desc, id: :desc).first
+    return @assessment_result if @assessment_result_loaded
+
+    @assessment_result_loaded = true
+    @assessment_result = @profile.technician_assessment_results.order(completed_at: :desc, id: :desc).first
   end
 
   def assessment_required?

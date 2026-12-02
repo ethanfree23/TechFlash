@@ -4,7 +4,7 @@ import AppHeader from '../components/AppHeader';
 import AppFooter from '../components/layout/AppFooter';
 import AlertModal from '../components/AlertModal';
 import ConfirmModal from '../components/ConfirmModal';
-import { adminUsersAPI, adminAPI } from '../api/api';
+import { adminUsersAPI } from '../api/api';
 import { auth } from '../auth';
 import { useTableColumnPreferences } from '../hooks/useTableColumnPreferences';
 import { adminUsersTableId, clampTableColumnWidth, minWidthForColumnKey } from '../utils/tableColumnPrefs';
@@ -66,7 +66,6 @@ export default function AdminUsersPage({ user, onLogout, onUserUpdate }) {
   const [sortDir, setSortDir] = useState('asc');
   const [masqueradeBusyId, setMasqueradeBusyId] = useState(null);
   const [adminStarBusyId, setAdminStarBusyId] = useState(null);
-  const [techInsights, setTechInsights] = useState(null);
   const [draggingColumnKey, setDraggingColumnKey] = useState(null);
   const [placeholderAction, setPlaceholderAction] = useState(null);
 
@@ -130,18 +129,6 @@ export default function AdminUsersPage({ user, onLogout, onUserUpdate }) {
     loadUsers();
   }, [loadUsers]);
 
-  useEffect(() => {
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') loadUsers();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [loadUsers]);
-
-  useEffect(() => {
-    adminAPI.getPlatformInsights('technicians', '30d').then(setTechInsights).catch(() => {});
-  }, []);
-
   const enriched = useMemo(() => list.map((row) => enrichUserRow(row)), [list]);
 
   useEffect(() => {
@@ -191,7 +178,7 @@ export default function AdminUsersPage({ user, onLogout, onUserUpdate }) {
     [columns, nearPlace, filters.nearZip]
   );
 
-  const kpis = useMemo(() => computeKpis(enriched, techInsights), [enriched, techInsights]);
+  const kpis = useMemo(() => computeKpis(enriched), [enriched]);
   const tabCounts = useMemo(() => computeTabCounts(enriched), [enriched]);
 
   const drawerRow = useMemo(

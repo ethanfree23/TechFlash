@@ -91,13 +91,16 @@ class TechnicianActivationPipeline
   def onboarding_incomplete_user_ids
     # Interested / in-pipeline but still blocked on verification or payout.
     candidates = TechnicianActivation.where(status: %w[engaged onboarding ready contacting]).includes(user: :technician_profile)
-    inventories = TechnicianVerificationInventory.preload_for(candidates.map(&:user).compact)
-    candidates.filter_map do |activation|
-      user = activation.user
-      next unless user&.technician?
-
-      readiness = TechnicianOnboardingReadiness.call(user, inventory: inventories[user.id], activation: activation)
-      user.id unless readiness[:complete]
+    candidate_users = candidates.map(&:user).compact.select(&:technician?)
+    inventories = TechnicianVerificationInventory.preload_for(candidate_users)
+    activations = candidates.index_by(&:user_id)
+    readiness_by_user = TechnicianOnboardingReadiness.preload_for(
+      candidate_users,
+      inventories: inventories,
+      activations: activations
+    )
+    candidate_users.filter_map do |user|
+      user.id unless readiness_by_user[user.id]&.dig(:complete)
     end
   end
 end
