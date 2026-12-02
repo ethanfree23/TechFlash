@@ -34,6 +34,26 @@ class TechnicianGuidedOnboarding
       cleaned
     end
 
+    # Cheap server-side check used to lock job access until a technician finishes setup.
+    # Mirrors TechnicianOnboardingProgress#compute_required? without building the full payload.
+    # Fails open on unexpected errors so a bug here can never lock technicians out.
+    def blocks_job_access?(user)
+      return false unless enabled?
+      return false unless user&.technician?
+      return false unless user.technician_profile
+
+      # Read-only on purpose: no row yet means onboarding has not been completed, and avoiding a
+      # create here keeps parallel first-load requests from racing (and failing open).
+      record = TechnicianOnboarding.find_by(user_id: user.id)
+      return true if record.nil?
+      return true if record.required_by_admin_at.present?
+
+      !record.completed?
+    rescue StandardError => e
+      Rails.logger.warn("TechnicianGuidedOnboarding.blocks_job_access? user=#{user&.id}: #{e.class} #{e.message}")
+      false
+    end
+
     def required_for?(user)
       return false unless enabled?
       return false unless user&.technician?

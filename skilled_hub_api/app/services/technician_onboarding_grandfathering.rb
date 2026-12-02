@@ -49,6 +49,10 @@ class TechnicianOnboardingGrandfathering
 
   def grandfather_one!(user, reason: nil)
     return nil unless user&.technician?
+    # Only fully verified technicians can ever be grandfathered, even manually.
+    return nil unless user.technician_profile&.background_verified
+    # Never overrides an admin "require onboarding again".
+    return nil if user.technician_onboarding&.required_by_admin_at.present?
 
     decision = decision_for(user)
     record = TechnicianOnboarding.ensure_for!(user)
@@ -75,16 +79,31 @@ class TechnicianOnboardingGrandfathering
     activation_status = user.technician_activation&.status.to_s
     established_activation = ESTABLISHED_ACTIVATION.include?(activation_status)
 
+    # Product rule (2026-12-02): technicians who are not background-check
+    # verified must finish their profile — they are never grandfathered out
+    # of onboarding, even if they have completed jobs or an established
+    # activation status. Verified accounts keep the existing rules below.
+    unless profile.background_verified
+      return {
+        action: :require,
+        reason: "not_background_verified_require_profile",
+        completeness: completeness,
+        background_verified: false,
+        payout_ready: payout_ready,
+        activation_status: activation_status.presence || "new"
+      }
+    end
+
     # Clear established operational accounts — grandfather.
     if completed_jobs >= 1
       return { action: :grandfather, reason: "has_completed_jobs", completed_jobs: completed_jobs }
     end
 
-    if profile.background_verified && payout_ready && completeness >= 80
+    if payout_ready && completeness >= 80
       return { action: :grandfather, reason: "verified_payout_ready_complete_profile", completeness: completeness }
     end
 
-    if established_activation && profile.background_verified && completeness >= 60
+    if established_activation && completeness >= 60
       return { action: :grandfather, reason: "activation_#{activation_status}", completeness: completeness }
     end
 
@@ -99,7 +118,7 @@ class TechnicianOnboardingGrandfathering
       reason: "ambiguous_conservative_require",
       ambiguous: true,
       completeness: completeness,
-      background_verified: profile.background_verified,
+      background_verified: true,
       payout_ready: payout_ready,
       activation_status: activation_status.presence || "new"
     }
@@ -120,6 +139,7 @@ class TechnicianOnboardingGrandfathering
         action: decision[:action],
         reason: decision[:reason],
         completeness: decision[:completeness],
+        background_verified: decision[:background_verified],
         ambiguous: decision[:ambiguous] == true
       }
 

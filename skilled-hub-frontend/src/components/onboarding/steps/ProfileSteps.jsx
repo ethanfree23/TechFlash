@@ -35,7 +35,9 @@ export default function ProfileSteps({
   onSaved,
   onBack,
   onContinue,
+  backgroundVerified,
 }) {
+  const unverified = backgroundVerified === false;
   const [form, setForm] = useState({
     first_name: '',
     last_name: '',
@@ -170,6 +172,15 @@ export default function ProfileSteps({
 
   return (
     <div>
+      {unverified ? (
+        <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-950">
+          <p className="text-sm font-semibold">Finish your profile to continue</p>
+          <p className="mt-1 text-sm text-amber-900/85">
+            Your background check isn&apos;t verified yet, so finishing your profile is required before you can complete setup. Your verification status won&apos;t change until the background check itself is reviewed.
+          </p>
+        </div>
+      ) : null}
+
       <div className="mb-5 flex gap-2 overflow-x-auto">
         {PROFILE_SUBSTEPS.map((s) => (
           <button

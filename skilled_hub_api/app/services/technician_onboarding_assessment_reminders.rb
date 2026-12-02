@@ -24,6 +24,8 @@ class TechnicianOnboardingAssessmentReminders
     scope.find_each do |record|
       user = record.user
       next unless user&.technician?
+      # Reminders go to fully verified technicians only.
+      next unless user.technician_profile&.background_verified
       next unless incomplete_assessments?(user)
 
       # One reminder max; skip if a recent prompt already covers the same window.

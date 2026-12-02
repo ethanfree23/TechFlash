@@ -141,4 +141,43 @@ class TechnicianOnboardingProgressTest < ActiveSupport::TestCase
     assert result.total_technicians >= 1
     assert result.would_require + result.would_grandfather >= 1
   end
+
+  test "unverified technician must finish profile before completing onboarding" do
+    @profile.update!(trade_type: nil, availability: nil)
+    @user.reload
+
+    progress = TechnicianOnboardingProgress.for(@user)
+    refute progress.dig(:sections, :profile, :technician_complete)
+    assert progress.dig(:sections, :profile, :must_finish_profile)
+    assert progress[:profile_must_finish]
+    assert_equal false, progress[:background_verified]
+    refute progress[:can_complete]
+
+    result = TechnicianOnboardingCompleter.call(user: @user)
+    refute result.ok
+    assert_includes result.error, "Profile must be finished"
+    assert_includes result.onboarding[:incomplete_sections], :profile
+  end
+
+  test "verified technician with complete profile is not blocked by profile gate" do
+    @profile.update!(background_verified: true)
+    @user.reload
+
+    progress = TechnicianOnboardingProgress.for(@user)
+    assert progress.dig(:sections, :profile, :technician_complete)
+    refute progress.dig(:sections, :profile, :must_finish_profile)
+    refute progress[:profile_must_finish]
+    assert progress[:background_verified]
+  end
+
+  test "unverified technician is never grandfathered" do
+    decision = TechnicianOnboardingGrandfathering.new.decision_for(@user)
+    assert_equal :require, decision[:action]
+    assert_equal "not_background_verified_require_profile", decision[:reason]
+
+    result = TechnicianOnboardingGrandfathering.dry_run(limit_samples: 5)
+    sample = result.samples[:require].find { |row| row[:user_id] == @user.id }
+    assert sample, "expected unverified tech in require samples"
+    assert_equal "not_background_verified_require_profile", sample[:reason]
+  end
 end

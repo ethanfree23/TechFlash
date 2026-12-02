@@ -26,9 +26,14 @@ class TechnicianOnboardingCompleter
 
     unless progress[:can_complete]
       incomplete = progress[:sections].select { |_, v| !v[:technician_complete] }.keys
+      error = if !@user.technician_profile.background_verified && incomplete.include?(:profile)
+        "Profile must be finished before onboarding can be completed while background check is not verified"
+      else
+        "Onboarding incomplete"
+      end
       return Result.new(
         ok: false,
-        error: "Onboarding incomplete",
+        error: error,
         onboarding: progress.merge(incomplete_sections: incomplete)
       )
     end

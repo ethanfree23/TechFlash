@@ -4,6 +4,7 @@ import { OnboardingActions } from '../OnboardingShell';
 
 export default function ReviewStep({ progress, onJump, onBack, onFinish, loading, error }) {
   const sections = progress?.sections || {};
+  const profileMustFinish = progress?.profile_must_finish || sections.profile?.must_finish_profile;
 
   return (
     <div>
@@ -43,7 +44,9 @@ export default function ReviewStep({ progress, onJump, onBack, onFinish, loading
 
       {!progress?.can_complete ? (
         <p className="mt-4 text-sm text-amber-700">
-          Finish the remaining required actions above before going to your dashboard.
+          {profileMustFinish
+            ? 'Finish your profile — it is required while your background check is not verified — plus any other remaining actions above, before going to your dashboard.'
+            : 'Finish the remaining required actions above before going to your dashboard.'}
         </p>
       ) : null}
 
