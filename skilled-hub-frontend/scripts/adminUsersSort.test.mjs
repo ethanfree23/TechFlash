@@ -1,5 +1,5 @@
 import assert from 'assert';
-import { nextTechnicianInList, sortAdminUserRows } from '../src/utils/adminUsersSort.js';
+import { nextTechnicianInList, previousTechnicianInList, sortAdminUserRows } from '../src/utils/adminUsersSort.js';
 
 function tech(id, displayName, extras = {}) {
   return { id, role: 'technician', displayName, ...extras };
@@ -71,10 +71,52 @@ function testNextTechReturnsNullWhenAloneOrEmpty() {
   assert.strictEqual(nextTechnicianInList([company(9, 'Only Co')], 9, 'user', 'asc'), null);
 }
 
+function testPreviousTechFollowsSortedOrderNotCensusOrder() {
+  const rows = [tech(1, 'Carl'), tech(2, 'Amy'), tech(3, 'Bea')];
+  const prevFromBea = previousTechnicianInList(rows, 3, 'user', 'asc');
+  assert.strictEqual(prevFromBea.id, 2, 'before Bea should open Amy (sorted), not Carl (census)');
+
+  const prevFromAmy = previousTechnicianInList(rows, 2, 'user', 'asc');
+  assert.strictEqual(prevFromAmy.id, 1);
+
+  const prevFromCarl = previousTechnicianInList(rows, 1, 'user', 'asc');
+  assert.strictEqual(prevFromCarl.id, 3);
+}
+
+function testPreviousTechSkipsCompaniesAndWraps() {
+  const rows = [
+    company(10, 'Acme'),
+    tech(2, 'Amy'),
+    company(11, 'Beta Co'),
+    tech(3, 'Bea'),
+  ];
+  const prev = previousTechnicianInList(rows, 3, 'user', 'asc');
+  assert.strictEqual(prev.id, 2);
+
+  const wrap = previousTechnicianInList(rows, 2, 'user', 'asc');
+  assert.strictEqual(wrap.id, 3);
+}
+
+function testPreviousTechToleratesStringIds() {
+  const rows = [tech(1, 'Carl'), tech(2, 'Amy'), tech(3, 'Bea')];
+  const prev = previousTechnicianInList(rows, '2', 'user', 'asc');
+  assert.strictEqual(prev.id, 1);
+}
+
+function testPreviousTechReturnsNullWhenAloneOrEmpty() {
+  assert.strictEqual(previousTechnicianInList([], 1, 'user', 'asc'), null);
+  assert.strictEqual(previousTechnicianInList([tech(1, 'Only')], 1, 'user', 'asc'), null);
+  assert.strictEqual(previousTechnicianInList([company(9, 'Only Co')], 9, 'user', 'asc'), null);
+}
+
 testSortByNameDesc();
 testSortByLastContactedAsc();
 testNextTechFollowsSortedOrderNotCensusOrder();
 testNextTechSkipsCompaniesAndWraps();
 testNextTechToleratesStringIds();
 testNextTechReturnsNullWhenAloneOrEmpty();
+testPreviousTechFollowsSortedOrderNotCensusOrder();
+testPreviousTechSkipsCompaniesAndWraps();
+testPreviousTechToleratesStringIds();
+testPreviousTechReturnsNullWhenAloneOrEmpty();
 console.log('adminUsersSort.test.mjs: ok');
