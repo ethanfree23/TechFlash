@@ -260,6 +260,7 @@ export default function TechnicianOnboardingPage({ user, onUserUpdate, onLogout 
           onSaved={refresh}
           onBack={() => goTo('welcome')}
           onContinue={() => completeSectionAndAdvance('profile')}
+          backgroundVerified={progress?.background_verified ?? progress?.sections?.verification?.background?.verified}
         />
       ) : null}
 

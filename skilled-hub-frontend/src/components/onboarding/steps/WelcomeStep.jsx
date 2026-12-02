@@ -7,6 +7,7 @@ export default function WelcomeStep({ user, progress, onStart, loading }) {
   const firstName = user?.first_name || progress?.user?.first_name || 'there';
   const started = progress?.status === 'in_progress' || (progress?.completed_sections || []).length > 0;
   const percent = progress?.percent || 0;
+  const unverified = progress?.background_verified === false || progress?.sections?.verification?.background?.verified === false;
 
   return (
     <div>
@@ -17,6 +18,15 @@ export default function WelcomeStep({ user, progress, onStart, loading }) {
       <p className="mt-3 max-w-2xl text-lg text-slate-600 leading-relaxed">
         Let&apos;s get your account ready so you can start finding work and connecting with companies.
       </p>
+
+      {unverified ? (
+        <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-950">
+          <p className="text-sm font-semibold">Background check not verified yet</p>
+          <p className="mt-1 text-sm text-amber-900/85">
+            Finish your profile as part of setup — it&apos;s required until your background check is verified.
+          </p>
+        </div>
+      ) : null}
 
       {started ? (
         <div className="mt-6 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sky-950">
@@ -51,6 +61,9 @@ export default function WelcomeStep({ user, progress, onStart, loading }) {
                   ) : null}
                 </div>
                 <p className="mt-0.5 text-sm text-slate-600">{section.description}</p>
+                {section.key === 'profile' && progress?.profile_must_finish ? (
+                  <p className="mt-1 text-xs font-semibold text-amber-700">Required — finish your profile while your background check is not verified.</p>
+                ) : null}
               </div>
             </li>
           );

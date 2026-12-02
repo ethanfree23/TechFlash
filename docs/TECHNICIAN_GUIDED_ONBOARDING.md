@@ -30,7 +30,12 @@ CONFIRM=1 bundle exec rake technician_onboarding:apply_grandfathering
 
 ### Grandfathering rules (conservative)
 
-**Grandfather (mark complete without wizard):**
+**Unverified technicians are never grandfathered.** If `background_verified` is
+false, the technician must finish their profile through onboarding — even with
+completed jobs or an established activation status (reason:
+`not_background_verified_require_profile` in dry-run samples).
+
+**Grandfather (mark complete without wizard) — verified accounts only:**
 
 - ≥1 completed/credited job, or
 - `background_verified` + Stripe payout ready + profile completeness ≥ 80%, or
@@ -44,7 +49,7 @@ Admin “Require onboarding again” always wins and does not delete profile, Ch
 
 | Section | Technician must |
 |--------|------------------|
-| Profile | First/last name, phone, trade, skill class, location (city/ZIP), availability |
+| Profile | First/last name, phone, trade, skill class, location (city/ZIP), availability. **Required to finish while background check is not verified** (`profile_must_finish` in API payload; completer returns “Profile must be finished…” if incomplete) |
 | Verification | 3 professional references; license upload if credential claimed; start background check (external review may remain pending) |
 | Notifications | Confirm preferences (optional channels may be declined) |
 | Billing | Start/acknowledge Stripe Connect payout setup (external Stripe review may remain pending) |

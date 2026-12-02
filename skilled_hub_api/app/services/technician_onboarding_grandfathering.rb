@@ -75,6 +75,21 @@ class TechnicianOnboardingGrandfathering
     activation_status = user.technician_activation&.status.to_s
     established_activation = ESTABLISHED_ACTIVATION.include?(activation_status)
 
+    # Product rule (2026-12-02): technicians who are not background-check
+    # verified must finish their profile — they are never grandfathered out
+    # of onboarding, even if they have completed jobs or an established
+    # activation status. Verified accounts keep the existing rules below.
+    unless profile.background_verified
+      return {
+        action: :require,
+        reason: "not_background_verified_require_profile",
+        completeness: completeness,
+        background_verified: false,
+        payout_ready: payout_ready,
+        activation_status: activation_status.presence || "new"
+      }
+    end
+
     # Clear established operational accounts — grandfather.
     if completed_jobs >= 1
       return { action: :grandfather, reason: "has_completed_jobs", completed_jobs: completed_jobs }
@@ -120,6 +135,7 @@ class TechnicianOnboardingGrandfathering
         action: decision[:action],
         reason: decision[:reason],
         completeness: decision[:completeness],
+        background_verified: decision[:background_verified],
         ambiguous: decision[:ambiguous] == true
       }
 

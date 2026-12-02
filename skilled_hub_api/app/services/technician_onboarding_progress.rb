@@ -61,6 +61,8 @@ class TechnicianOnboardingProgress
       last_activity_at: @record.last_activity_at&.iso8601,
       grandfathered: @record.grandfathered_at.present?,
       grandfather_reason: @record.grandfather_reason,
+      background_verified: !!@profile.background_verified,
+      profile_must_finish: !@profile.background_verified && sections[:profile][:must_finish_profile],
       required_by_admin_at: @record.required_by_admin_at&.iso8601,
       welcome_banner_dismissed: @record.welcome_banner_dismissed,
       assessment_prompt_sent_at: @record.assessment_prompt_sent_at&.iso8601,
@@ -137,6 +139,14 @@ class TechnicianOnboardingProgress
     optional_missing << "bio" if @profile.bio.blank?
     optional_missing << "experience_years" if @profile.experience_years.blank?
 
+    # Product rule (2026-12-02): technicians who are not background-check
+    # verified must finish their profile before onboarding can complete.
+    # Verified technicians keep the same profile requirement, but for
+    # unverified accounts it is an explicit blocking gate surfaced to the
+    # UI and enforced by the completer.
+    background_verified = !!@profile.background_verified
+    must_finish_profile = !background_verified && missing.any?
+
     {
       key: "profile",
       label: "Your Profile",
@@ -144,6 +154,8 @@ class TechnicianOnboardingProgress
       status: missing.empty? ? (optional_missing.empty? ? "complete" : "complete_with_optional") : "action_required",
       missing: missing,
       optional_missing: optional_missing,
+      background_verified: background_verified,
+      must_finish_profile: must_finish_profile,
       reviewed: section_reviewed?("profile")
     }
   end
