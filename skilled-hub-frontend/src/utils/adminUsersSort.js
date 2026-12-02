@@ -99,3 +99,19 @@ export function nextTechnicianInList(rows, currentId, sortKey = 'user', sortDir 
   if (!next || String(next.id) === currentKey) return null;
   return next;
 }
+
+/**
+ * Previous technician before `currentId` in the filtered+sorted list the admin sees.
+ * Skips non-technicians; wraps to the last tech when at the start.
+ */
+export function previousTechnicianInList(rows, currentId, sortKey = 'user', sortDir = 'asc') {
+  const sorted = sortAdminUserRows(rows, sortKey, sortDir);
+  const techs = sorted.filter((u) => u.role === 'technician');
+  if (!techs.length) return null;
+
+  const currentKey = currentId == null ? null : String(currentId);
+  const idx = techs.findIndex((u) => String(u.id) === currentKey);
+  const prev = techs[(idx - 1 + techs.length) % techs.length];
+  if (!prev || String(prev.id) === currentKey) return null;
+  return prev;
+}
