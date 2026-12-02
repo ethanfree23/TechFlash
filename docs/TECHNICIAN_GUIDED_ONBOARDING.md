@@ -45,6 +45,10 @@ completed jobs or an established activation status (reason:
 
 Admin “Require onboarding again” always wins and does not delete profile, Checkr, Stripe, membership, or assessment data.
 
+## What an incomplete technician sees (web)
+
+Any technician with onboarding required (flag on, not grandfathered/completed) who signs in, refreshes, or deep-links to any app page sees that page **blurred and locked** behind a non-dismissable popup: “Finish your profile to go live” (you must finish setup before you're live and able to see jobs), with a **Finish My Profile / Resume Setup** button into `/technician/onboarding` and a Log out option. This applies to existing accounts too (e.g. password-reset or admin-created techs who never finished). Technicians who are grandfathered/completed, and company/admin users, never see it.
+
 ## Completion requirements (technician actions)
 
 | Section | Technician must |
