@@ -27,6 +27,9 @@ class TechnicianOnboarding < ApplicationRecord
       record.section_statuses = {}
       record.metadata = {}
     end
+  rescue ActiveRecord::RecordNotUnique
+    # Parallel first-load requests can race on the unique user_id index.
+    find_by!(user_id: user.id)
   end
 
   def completed?

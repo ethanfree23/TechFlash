@@ -45,6 +45,14 @@ cd /path/to/skilled_hub_api && bundle exec rake skilled_hub:review_reminders
 0 9 * * * cd /path/to/skilled_hub_api && bundle exec rake skilled_hub:review_reminders
 ```
 
+## 3. Technician assessment reminders (daily)
+
+Only has an effect when the `technician_guided_onboarding` flag is on. Sends one in-app reminder per background-check-verified technician who finished onboarding but has not completed trade assessments.
+
+```
+0 10 * * * cd /path/to/skilled_hub_api && bundle exec rake technician_onboarding:assessment_reminders
+```
+
 ## Other hosts
 
 - **Heroku**: Scheduler for daily review reminders; hourly payments via Scheduler or a third-party cron hitting the HTTP endpoint.

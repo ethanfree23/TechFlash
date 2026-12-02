@@ -49,6 +49,10 @@ class TechnicianOnboardingGrandfathering
 
   def grandfather_one!(user, reason: nil)
     return nil unless user&.technician?
+    # Only fully verified technicians can ever be grandfathered, even manually.
+    return nil unless user.technician_profile&.background_verified
+    # Never overrides an admin "require onboarding again".
+    return nil if user.technician_onboarding&.required_by_admin_at.present?
 
     decision = decision_for(user)
     record = TechnicianOnboarding.ensure_for!(user)
@@ -95,11 +99,11 @@ class TechnicianOnboardingGrandfathering
       return { action: :grandfather, reason: "has_completed_jobs", completed_jobs: completed_jobs }
     end
 
-    if profile.background_verified && payout_ready && completeness >= 80
+    if payout_ready && completeness >= 80
       return { action: :grandfather, reason: "verified_payout_ready_complete_profile", completeness: completeness }
     end
 
-    if established_activation && profile.background_verified && completeness >= 60
+    if established_activation && completeness >= 60
       return { action: :grandfather, reason: "activation_#{activation_status}", completeness: completeness }
     end
 
@@ -114,7 +118,7 @@ class TechnicianOnboardingGrandfathering
       reason: "ambiguous_conservative_require",
       ambiguous: true,
       completeness: completeness,
-      background_verified: profile.background_verified,
+      background_verified: true,
       payout_ready: payout_ready,
       activation_status: activation_status.presence || "new"
     }

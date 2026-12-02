@@ -2,6 +2,7 @@ module Api
   module V1
     class JobApplicationsController < ApplicationController
       before_action :authenticate_user
+      before_action :require_onboarding_complete
       before_action :require_job_seeker, only: [:create, :index]
       
       def index

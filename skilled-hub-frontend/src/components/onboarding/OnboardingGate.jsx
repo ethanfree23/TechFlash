@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { auth } from '../../auth';
 import { technicianOnboardingAPI } from '../../api/technicianOnboardingApi';
@@ -27,6 +27,11 @@ function pathAllowed(pathname, search) {
 }
 
 function SetupRequiredOverlay({ percent, resuming, onContinue, onLogout }) {
+  const primaryRef = useRef(null);
+  useEffect(() => {
+    primaryRef.current?.focus();
+  }, []);
+
   return (
     <div
       className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/40 px-4"
@@ -55,6 +60,7 @@ function SetupRequiredOverlay({ percent, resuming, onContinue, onLogout }) {
           </div>
         ) : null}
         <button
+          ref={primaryRef}
           type="button"
           onClick={onContinue}
           className="mt-6 min-h-12 w-full rounded-xl bg-tf-orange px-4 text-base font-semibold text-white hover:opacity-95"
@@ -81,6 +87,11 @@ function SetupRequiredOverlay({ percent, resuming, onContinue, onLogout }) {
 export default function OnboardingGate({ user, children }) {
   const location = useLocation();
   const navigate = useNavigate();
+  // React 18 does not render the `inert` attribute, so set it directly: it removes the blurred
+  // page from the tab order and from assistive tech, so nothing behind the popup is reachable.
+  const lockedRef = useCallback((node) => {
+    if (node) node.setAttribute('inert', '');
+  }, []);
   const [state, setState] = useState({
     loading: true,
     required: false,
@@ -164,8 +175,8 @@ export default function OnboardingGate({ user, children }) {
     return (
       <>
         <div
+          ref={lockedRef}
           aria-hidden="true"
-          inert=""
           className="pointer-events-none select-none blur-md"
           style={{ height: '100vh', overflow: 'hidden' }}
         >

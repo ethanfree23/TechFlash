@@ -2,6 +2,7 @@ module Api
   module V1
     class JobsController < ApplicationController
       before_action :authenticate_user
+      before_action :require_onboarding_complete
 
       def index
         jobs = Job.all

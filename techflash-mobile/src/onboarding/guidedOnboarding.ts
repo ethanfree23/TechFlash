@@ -1,4 +1,4 @@
-import AsyncStorage from '@async-storage/async-storage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest } from '../api/client';
 
 const CACHE_KEY = 'tf_guided_onboarding_v1';
@@ -14,7 +14,7 @@ export type GuidedOnboardingSummary = {
 
 export async function fetchGuidedOnboarding(): Promise<GuidedOnboardingSummary | null> {
   try {
-    const data = await apiRequest('/technician_onboarding');
+    const data = await apiRequest<any>('/technician_onboarding');
     const summary: GuidedOnboardingSummary = {
       applicable: true,
       feature_enabled: !!data?.feature_enabled,

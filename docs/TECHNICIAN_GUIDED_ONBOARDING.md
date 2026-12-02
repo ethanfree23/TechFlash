@@ -49,6 +49,10 @@ Admin “Require onboarding again” always wins and does not delete profile, Ch
 
 Any technician with onboarding required (flag on, not grandfathered/completed) who signs in, refreshes, or deep-links to any app page sees that page **blurred and locked** behind a non-dismissable popup: “Finish your profile to go live” (you must finish setup before you're live and able to see jobs), with a **Finish My Profile / Resume Setup** button into `/technician/onboarding` and a Log out option. This applies to existing accounts too (e.g. password-reset or admin-created techs who never finished). Technicians who are grandfathered/completed, and company/admin users, never see it.
 
+**Server-side job lock.** The blur is not the only protection. While onboarding is required, `JobsController`, `JobApplicationsController` and `JobCounterOffersController` return `403 { "error": "onboarding_required" }` for that technician, so job data is not available by calling the API directly. The check is read-only, applies only when the flag is on, and never applies to companies or admins.
+
+**Mobile.** `GuidedOnboardingGateScreen` mirrors the web popup: skeleton backdrop (no blur library is installed), same copy, progress bar, “Finish My Profile / Resume Setup” (opens the web wizard), “I've finished setup” (re-check), and Log out. It cannot be dismissed, and it re-checks every 8 seconds. No purchase flow is added; the iOS membership guard is unchanged.
+
 ## Completion requirements (technician actions)
 
 | Section | Technician must |
@@ -63,7 +67,7 @@ Pending Checkr/admin/Stripe review does **not** block finishing the wizard. Comp
 
 ## Assessment reminders
 
-After onboarding completion, an in-app assessment prompt is sent once when trade assessments remain incomplete.
+After onboarding completion, an in-app assessment prompt is sent once when trade assessments remain incomplete. Reminders go **only to background-check-verified technicians**, at most one per technician, and are deduplicated by `assessment_reminder_sent_at`. Nothing is sent until the task is run or scheduled (see `CRON_JOBS.md`).
 
 ```bash
 bundle exec rake technician_onboarding:assessment_reminders

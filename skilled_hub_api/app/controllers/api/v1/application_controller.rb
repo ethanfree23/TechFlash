@@ -71,6 +71,18 @@ module Api
         end
       end
 
+      # Technicians who have not finished guided onboarding cannot see or act on jobs.
+      # The web/mobile apps show a blurred page with a "finish your profile" popup.
+      def require_onboarding_complete
+        return unless TechnicianGuidedOnboarding.blocks_job_access?(@current_user)
+
+        render json: {
+          error: "onboarding_required",
+          code: "onboarding_required",
+          message: "Finish your profile before you're live and able to see jobs."
+        }, status: :forbidden
+      end
+
       def require_admin
         unless @current_user&.admin?
           render json: { error: 'Access denied. Admin role required.' }, status: :forbidden
