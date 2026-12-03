@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_11_24_210000) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_03_130000) do
   create_table "ach_feature_audits", force: :cascade do |t|
     t.string "scope", null: false
     t.integer "company_profile_id"
@@ -301,6 +301,24 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_24_210000) do
     t.datetime "updated_at", null: false
     t.index ["actor_user_id"], name: "index_background_check_acknowledgements_on_actor_user_id"
     t.index ["user_id", "acknowledgement_type"], name: "idx_bg_ack_on_user_and_type", unique: true
+  end
+
+  create_table "background_check_intakes", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.string "first_name", null: false
+    t.string "middle_name"
+    t.boolean "no_middle_name", default: false, null: false
+    t.string "last_name", null: false
+    t.string "email", null: false
+    t.string "phone", null: false
+    t.string "zip_code", null: false
+    t.text "ssn_ciphertext", null: false
+    t.string "ssn_last4", null: false
+    t.datetime "submitted_at", null: false
+    t.string "ip_address"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id"], name: "index_background_check_intakes_on_user_id", unique: true
   end
 
   create_table "background_checks", force: :cascade do |t|
@@ -1643,6 +1661,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_24_210000) do
   add_foreign_key "assessment_versions", "assessments"
   add_foreign_key "background_check_acknowledgements", "users"
   add_foreign_key "background_check_acknowledgements", "users", column: "actor_user_id"
+  add_foreign_key "background_check_intakes", "users"
   add_foreign_key "background_checks", "company_profiles"
   add_foreign_key "background_checks", "job_applications"
   add_foreign_key "background_checks", "jobs"

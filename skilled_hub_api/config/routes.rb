@@ -138,6 +138,7 @@ Rails.application.routes.draw do
         post :create_background_check_checkout
         post :reset_demo_background_check
         post :background_check_acknowledgements
+        post :background_check_intake
         get :background_check_options
       end
       resources :verification_references, only: [:index, :create]
@@ -181,6 +182,7 @@ Rails.application.routes.draw do
         get "trust_safety/queue", to: "trust_safety#queue"
         get "trust_safety/technicians", to: "trust_safety#technicians"
         get "trust_safety/technicians/:user_id", to: "trust_safety#technician"
+        get "trust_safety/technicians/:user_id/background_check_intake", to: "trust_safety#background_check_intake"
         get "trust_safety/items/:item_type/:id", to: "trust_safety#item", constraints: { item_type: /background_check|document|reference/ }
         post "trust_safety/items/:item_type/:id/notes", to: "trust_safety#create_note", constraints: { item_type: /background_check|document|reference/ }
         get "trust_safety/documents/:id/file", to: "trust_safety#document_file"

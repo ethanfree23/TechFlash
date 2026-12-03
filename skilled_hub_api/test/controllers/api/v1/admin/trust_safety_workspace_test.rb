@@ -653,6 +653,41 @@ module Api
           assert doc.reload.approved?
         end
 
+        test "background check intake endpoint is admin only" do
+          get "/api/v1/admin/trust_safety/technicians/#{@tech.id}/background_check_intake"
+          assert_response :unauthorized
+          get "/api/v1/admin/trust_safety/technicians/#{@tech.id}/background_check_intake", headers: auth_header_for(@other_tech)
+          assert_response :forbidden
+        end
+
+        test "admin sees masked intake and reveals SSN with an audit log entry" do
+          get "/api/v1/admin/trust_safety/technicians/#{@tech.id}/background_check_intake", headers: auth_header_for(@admin)
+          assert_response :ok
+          assert_nil JSON.parse(response.body)["background_check_intake"]
+
+          BackgroundCheckIntake.create!(
+            user: @tech, first_name: "Maria", no_middle_name: true, last_name: "Lopez",
+            email: "maria.lopez@example.com", phone: "5125550100", zip_code: "78701",
+            ssn: "123-45-6789", submitted_at: Time.current
+          )
+
+          get "/api/v1/admin/trust_safety/technicians/#{@tech.id}/background_check_intake", headers: auth_header_for(@admin)
+          assert_response :ok
+          masked = JSON.parse(response.body).fetch("background_check_intake")
+          assert_equal "***-**-6789", masked["ssn_masked"]
+          assert_nil masked["ssn"]
+          assert_not_includes response.body, "123456789"
+          refute VerificationAuditLog.exists?(user_id: @tech.id, action: "background_check_ssn_revealed")
+
+          get "/api/v1/admin/trust_safety/technicians/#{@tech.id}/background_check_intake",
+              params: { reveal_ssn: true }, headers: auth_header_for(@admin)
+          assert_response :ok
+          assert_equal "123456789", JSON.parse(response.body).dig("background_check_intake", "ssn")
+          log = VerificationAuditLog.find_by(user_id: @tech.id, action: "background_check_ssn_revealed")
+          assert log
+          assert_equal @admin.id, log.actor_user_id
+        end
+
         private
 
         def create_technician(email:, first:, last:, trade:, city:, state:)
