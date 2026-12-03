@@ -153,7 +153,7 @@ class TechnicianOnboardingProgressTest < ActiveSupport::TestCase
   end
 
   test "unverified technician must finish profile before completing onboarding" do
-    @profile.update!(trade_type: nil)
+    @profile.avatar.purge
     @user.reload
 
     progress = TechnicianOnboardingProgress.for(@user)
