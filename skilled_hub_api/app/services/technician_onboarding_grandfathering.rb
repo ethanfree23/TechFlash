@@ -94,34 +94,16 @@ class TechnicianOnboardingGrandfathering
       }
     end
 
-    # Clear established operational accounts — grandfather.
-    if completed_jobs >= 1
-      return { action: :grandfather, reason: "has_completed_jobs", completed_jobs: completed_jobs }
-    end
+    # Product rule (2026-12-03): every background-check verified technician is
+    # grandfathered. Reasons below only describe why, for the dry-run report.
+    reason =
+      if completed_jobs >= 1 then "has_completed_jobs"
+      elsif payout_ready && completeness >= 80 then "verified_payout_ready_complete_profile"
+      elsif established_activation then "activation_#{activation_status}"
+      else "background_verified"
+      end
 
-    if payout_ready && completeness >= 80
-      return { action: :grandfather, reason: "verified_payout_ready_complete_profile", completeness: completeness }
-    end
-
-    if established_activation && completeness >= 60
-      return { action: :grandfather, reason: "activation_#{activation_status}", completeness: completeness }
-    end
-
-    # Clearly incomplete / never set up — require onboarding.
-    if completeness < 40 || profile.trade_type.blank? || (user.phone.blank? && profile.phone.blank?)
-      return { action: :require, reason: "incomplete_profile", completeness: completeness }
-    end
-
-    # Ambiguous: treat as require (conservative), surface separately in dry-run.
-    {
-      action: :require,
-      reason: "ambiguous_conservative_require",
-      ambiguous: true,
-      completeness: completeness,
-      background_verified: true,
-      payout_ready: payout_ready,
-      activation_status: activation_status.presence || "new"
-    }
+    { action: :grandfather, reason: reason, completeness: completeness, completed_jobs: completed_jobs, background_verified: true }
   end
 
   private
