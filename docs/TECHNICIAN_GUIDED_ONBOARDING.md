@@ -28,20 +28,16 @@ Apply grandfathering only after review:
 CONFIRM=1 bundle exec rake technician_onboarding:apply_grandfathering
 ```
 
-### Grandfathering rules (conservative)
+### Grandfathering rules
 
 **Unverified technicians are never grandfathered.** If `background_verified` is
 false, the technician must finish their profile through onboarding — even with
 completed jobs or an established activation status (reason:
 `not_background_verified_require_profile` in dry-run samples).
 
-**Grandfather (mark complete without wizard) — verified accounts only:**
+**Grandfather (mark complete without wizard):** every `background_verified` technician, regardless of jobs, payout setup, activation status or profile completeness. The dry-run reason is `has_completed_jobs`, `verified_payout_ready_complete_profile`, `activation_*` or `background_verified`, whichever applies first.
 
-- ≥1 completed/credited job, or
-- `background_verified` + Stripe payout ready + profile completeness ≥ 80%, or
-- Activation `ready`/`available`/`placed` + background verified + completeness ≥ 60%
-
-**Require onboarding:** incomplete profiles and ambiguous accounts (ambiguous defaults to require).
+**Require onboarding:** every technician who is not background-check verified, plus anyone an admin requires again.
 
 Admin “Require onboarding again” always wins and does not delete profile, Checkr, Stripe, membership, or assessment data.
 

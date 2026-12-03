@@ -44,6 +44,22 @@ class TechnicianOnboardingVerifiedOnlyTest < ActiveSupport::TestCase
     assert_equal :require, grandfather.decision_for(unverified)[:action]
   end
 
+  test "every verified technician is grandfathered, even with a thin profile" do
+    thin = build_tech(verified: true)
+    thin.technician_profile.update_columns(
+      stripe_account_id: nil, stripe_payouts_enabled: false, bio: nil, city: nil, zip_code: nil
+    )
+    thin.reload
+
+    decision = TechnicianOnboardingGrandfathering.new.decision_for(thin)
+    assert_equal :grandfather, decision[:action]
+    assert_equal "background_verified", decision[:reason]
+
+    result = TechnicianOnboardingGrandfathering.dry_run(limit_samples: 50)
+    assert_equal 0, result.ambiguous
+    assert result.samples[:grandfather].any? { |row| row[:user_id] == thin.id }
+  end
+
   test "apply grandfathers only verified technicians" do
     verified = build_tech(verified: true)
     unverified = build_tech(verified: false)
