@@ -1,17 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   verificationAPI,
   verificationReferencesAPI,
-  documentsAPI,
 } from '../../../api/api';
 import { OnboardingActions } from '../OnboardingShell';
 import { VERIFICATION_SUBSTEPS } from '../onboardingSteps';
+import BackgroundCheckIntake from './BackgroundCheckIntake';
+import LicenseCredentialsStep from './LicenseCredentialsStep';
 
 const inputClass =
   'w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none focus:border-tf-orange focus:ring-2 focus:ring-tf-orange/20';
 
 export default function VerificationSteps({
   section,
+  user,
+  profile,
+  profileId,
   substep = 'licenses',
   onSubstepChange,
   onBack,
@@ -24,8 +28,18 @@ export default function VerificationSteps({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [refForm, setRefForm] = useState({ full_name: '', email: '', phone: '', company_name: '', relationship: '' });
-  const [licenseNote, setLicenseNote] = useState('');
+  const [licenseStatus, setLicenseStatus] = useState(null);
   const [skipLicense, setSkipLicense] = useState(false);
+  const [bgStatus, setBgStatus] = useState(null);
+
+  const handleBgStatus = useCallback((status) => {
+    setBgStatus(status);
+    setCenter((prev) =>
+      prev
+        ? { ...prev, background_check_acknowledgements: status.acks, background_check_intake: status.intake }
+        : prev,
+    );
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -50,7 +64,6 @@ export default function VerificationSteps({
   const licenseRequired = section?.license_required;
   const refCount = refs.length;
   const refsNeeded = Math.max(0, 3 - refCount);
-  const bg = section?.background || {};
 
   const addReference = async () => {
     if (!refForm.full_name.trim()) {
@@ -81,49 +94,18 @@ export default function VerificationSteps({
     }
   };
 
-  const uploadLicense = async (file) => {
-    if (!file) return;
-    setSaving(true);
-    setError('');
-    try {
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('doc_type', 'license');
-      if (licenseNote.trim()) fd.append('title', licenseNote.trim());
-      await documentsAPI.upload(fd);
-      await load();
-      await onRefresh?.();
-    } catch (e) {
-      setError(e.message || 'Could not upload credential.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const startBackground = async () => {
-    setSaving(true);
-    setError('');
-    try {
-      await verificationAPI.startBackgroundCheck();
-      await load();
-      await onRefresh?.();
-    } catch (e) {
-      setError(e.message || 'Could not start background check.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleContinue = async () => {
     setError('');
     if (substep === 'licenses') {
-      if (licenseRequired && !skipLicense) {
-        const docs = center?.documents || center?.checklist?.licenses || [];
-        const hasDoc = Array.isArray(docs) ? docs.length > 0 : section?.missing?.includes('trade_license') === false;
-        if (section?.missing?.includes('trade_license') && !hasDoc) {
-          setError('Upload a license or certification, or confirm you do not have one to upload yet.');
-          return;
-        }
+      const incomplete = licenseStatus?.incomplete || [];
+      if (incomplete.length > 0) {
+        setError('Finish your saved license: every license needs a title and a photo. Edit it, or add the missing details to continue.');
+        return;
+      }
+      const hasLicense = (licenseStatus?.count || 0) > 0;
+      if (licenseRequired && !skipLicense && !hasLicense && section?.missing?.includes('trade_license')) {
+        setError('Add a license or certification with a title and photo, or confirm you do not have one to add yet.');
+        return;
       }
       onSubstepChange('references');
       return;
@@ -136,9 +118,18 @@ export default function VerificationSteps({
       onSubstepChange('background');
       return;
     }
-    // background: technician must have started OR already verified/processing
-    if (section?.missing?.includes('background_check')) {
-      setError('Start your background check to continue. External review can finish after setup.');
+    // background: technician confirms the acknowledgements and submits their information;
+    // TechFlash staff start the check, so external review never blocks setup.
+    const bgDone =
+      bgStatus?.acksAccepted && bgStatus?.intakeSubmitted
+        ? true
+        : section?.background?.verified === true;
+    if (!bgDone) {
+      if (!bgStatus?.acksAccepted) {
+        setError('Check both required confirmations, then submit your background check information to continue.');
+      } else {
+        setError('Submit your background check information to continue.');
+      }
       return;
     }
     onContinue();
@@ -175,39 +166,19 @@ export default function VerificationSteps({
         <div className="space-y-4">
           <p className="text-sm text-slate-600">
             {licenseRequired
-              ? 'Upload applicable trade licenses or certifications. Existing valid credentials already on file count.'
-              : 'If you have trade licenses or certifications, upload them here. This is optional unless you claim a credential.'}
+              ? 'Add your trade licenses or certifications. Each one needs a title and a photo; the number is optional.'
+              : 'If you have trade licenses or certifications, add them here. Each one needs a title and a photo; the number is optional.'}
           </p>
-          {(center?.documents || []).length > 0 ? (
-            <ul className="space-y-2">
-              {(center.documents || []).map((doc) => (
-                <li key={doc.id || doc.title} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
-                  <span className="font-medium">{doc.title || doc.doc_type || 'Credential'}</span>
-                  {doc.status ? <span className="ml-2 text-slate-500">· {doc.status}</span> : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-slate-500">No credentials uploaded yet.</p>
-          )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              className={inputClass}
-              placeholder="Credential title (optional)"
-              value={licenseNote}
-              onChange={(e) => setLicenseNote(e.target.value)}
-            />
-            <label className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100">
-              Upload file
-              <input
-                type="file"
-                className="hidden"
-                accept="image/*,.pdf"
-                onChange={(e) => uploadLicense(e.target.files?.[0])}
-              />
-            </label>
-          </div>
-          {!licenseRequired ? (
+          <LicenseCredentialsStep
+            profileId={profileId}
+            onStatusChange={setLicenseStatus}
+            onChanged={async () => {
+              setError('');
+              await load();
+              await onRefresh?.();
+            }}
+          />
+          {!licenseRequired && !(licenseStatus?.count > 0) ? (
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={skipLicense} onChange={(e) => setSkipLicense(e.target.checked)} />
               I don&apos;t have a license to upload right now
@@ -252,33 +223,16 @@ export default function VerificationSteps({
       ) : null}
 
       {substep === 'background' ? (
-        <div className="space-y-4">
-          <p className="text-sm text-slate-600">
-            A background check helps companies trust who they hire. You can finish account setup while Checkr or TechFlash finishes reviewing — you just need to start the process.
-          </p>
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="text-sm font-semibold text-slate-900">Status</p>
-            <p className="mt-1 text-sm text-slate-700">
-              {bg.verified
-                ? 'Verified'
-                : bg.label || bg.state || bg.color_bucket || 'Not started'}
-            </p>
-          </div>
-          {!bg.verified && section?.missing?.includes('background_check') ? (
-            <button
-              type="button"
-              onClick={startBackground}
-              disabled={saving}
-              className="min-h-12 rounded-xl bg-tf-orange px-5 text-sm font-bold text-white hover:bg-tf-orange-hover disabled:opacity-50"
-            >
-              {saving ? 'Starting…' : 'Start background check'}
-            </button>
-          ) : (
-            <p className="text-sm text-emerald-700 font-medium">
-              You&apos;ve completed the actions required from you for the background check.
-            </p>
-          )}
-        </div>
+        <BackgroundCheckIntake
+          center={center}
+          user={user}
+          profile={profile}
+          onStatusChange={handleBgStatus}
+          onSubmitted={async () => {
+            setError('');
+            await onRefresh?.();
+          }}
+        />
       ) : null}
 
       {error ? <p className="mt-4 text-sm font-medium text-red-600">{error}</p> : null}

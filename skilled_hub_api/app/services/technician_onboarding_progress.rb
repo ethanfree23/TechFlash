@@ -132,10 +132,12 @@ class TechnicianOnboardingProgress
     missing << "trade_type" if @profile.trade_type.blank?
     missing << "skill_class" if @profile.skill_class.blank?
     missing << "location" if @profile.city.blank? && @profile.location.blank? && @profile.zip_code.blank?
-    missing << "availability" if @profile.availability.blank?
+    missing << "avatar" unless @profile.avatar.attached?
+    pref = @user.job_alert_preference
+    missing << "min_hourly_rate" unless pref&.min_hourly_rate_cents.to_i.positive?
+    missing << "max_distance_miles" unless pref&.max_distance_miles.to_i.positive?
 
     optional_missing = []
-    optional_missing << "avatar" unless @profile.avatar.attached?
     optional_missing << "bio" if @profile.bio.blank?
     optional_missing << "experience_years" if @profile.experience_years.blank?
 
@@ -171,7 +173,13 @@ class TechnicianOnboardingProgress
     license_done = !license_required || trade[:complete] == true || trade[:state].to_s == "yes" ||
                    Array(trade[:documents]).any? { |d| d.is_a?(Hash) && (d[:complete] || d["complete"]) }
 
+    intake_submitted = BackgroundCheckIntake.submitted_for?(@user) &&
+                       BackgroundCheckAcknowledgement.required_accepted?(@user)
+
+    # Technicians no longer start the check themselves: their action is accepting the
+    # acknowledgements and submitting the intake form. Legacy invitation states still count.
     bg_action_done =
+      intake_submitted ||
       @profile.background_verified ||
       background[:complete] == true ||
       %w[passed clear].include?(background[:color_bucket].to_s) ||
@@ -212,7 +220,8 @@ class TechnicianOnboardingProgress
         label: background[:label] || background[:status] || background[:color_bucket],
         state: background[:state],
         color_bucket: background[:color_bucket],
-        verified: !!@profile.background_verified
+        verified: !!@profile.background_verified,
+        intake_submitted: !!intake_submitted
       },
       reviewed: section_reviewed?("verification")
     }

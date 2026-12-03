@@ -17,6 +17,7 @@ module Api
           verification_profile: profile,
           background_check: serialize_background_check_for_technician(latest_background),
           background_check_acknowledgements: acknowledgements,
+          background_check_intake: BackgroundCheckIntake.find_by(user_id: @current_user.id)&.as_technician_json || { submitted: false },
           badges: badges.map { |badge| serialize_badge(badge) },
           sections: sections_payload(profile: profile, background_check: latest_background, badges: badges, approved_references_count: approved_references_count),
           references_summary: {
@@ -54,6 +55,49 @@ module Api
         render json: { error: e.message }, status: :unprocessable_entity
       rescue ActiveRecord::RecordInvalid => e
         render json: { error: e.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
+      end
+
+      # Collects the identity details TechFlash staff need to order the background check.
+      # Technicians submit this data; they do not start the check themselves.
+      def background_check_intake
+        unless BackgroundCheckAcknowledgement.required_accepted?(@current_user)
+          return render json: {
+            error: "Accept the required TechFlash acknowledgements before submitting your background check information.",
+            code: "acknowledgements_required",
+            background_check_acknowledgements: BackgroundCheckAcknowledgement.payload_for(@current_user)
+          }, status: :unprocessable_entity
+        end
+
+        attrs = params.permit(:first_name, :middle_name, :no_middle_name, :last_name, :email, :phone, :zip_code, :ssn)
+        intake = BackgroundCheckIntake.find_or_initialize_by(user_id: @current_user.id)
+        intake.assign_attributes(
+          first_name: attrs[:first_name],
+          middle_name: attrs[:middle_name],
+          no_middle_name: ActiveModel::Type::Boolean.new.cast(attrs[:no_middle_name]) == true,
+          last_name: attrs[:last_name],
+          email: attrs[:email],
+          phone: attrs[:phone],
+          zip_code: attrs[:zip_code],
+          submitted_at: Time.current,
+          ip_address: request.remote_ip.to_s.presence
+        )
+        intake.ssn = attrs[:ssn]
+
+        if intake.save
+          begin
+            VerificationAuditLog.record!(
+              user: @current_user,
+              actor_user: @current_user,
+              entity: intake,
+              action: "background_check_intake_submitted"
+            )
+          rescue StandardError => e
+            Rails.logger.warn("[Verification] intake audit failed user_id=#{@current_user.id}: #{e.class}")
+          end
+          render json: { background_check_intake: intake.as_technician_json }, status: :ok
+        else
+          render json: { error: intake.errors.full_messages.to_sentence, errors: intake.errors.to_hash }, status: :unprocessable_entity
+        end
       end
 
       def start_background_check

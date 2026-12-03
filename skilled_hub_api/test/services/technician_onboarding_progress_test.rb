@@ -20,12 +20,22 @@ class TechnicianOnboardingProgressTest < ActiveSupport::TestCase
       trade_type: "HVAC Technician",
       skill_class: "journeyman",
       experience_years: 5,
-      availability: "Full-time",
       city: "Austin",
       state: "TX",
       zip_code: "78701",
       phone: "5551112222",
       membership_level: "basic"
+    )
+    attach_avatar!(@profile)
+    # Creating the profile already provisions a default preference (rate 0, radius 200).
+    @user.reload.job_alert_preference.update!(min_hourly_rate_cents: 3500, max_distance_miles: 40)
+  end
+
+  def attach_avatar!(profile)
+    profile.avatar.attach(
+      io: StringIO.new("\x89PNG\r\n\x1a\nfake"),
+      filename: "avatar.png",
+      content_type: "image/png"
     )
   end
 
@@ -143,7 +153,7 @@ class TechnicianOnboardingProgressTest < ActiveSupport::TestCase
   end
 
   test "unverified technician must finish profile before completing onboarding" do
-    @profile.update!(trade_type: nil, availability: nil)
+    @profile.avatar.purge
     @user.reload
 
     progress = TechnicianOnboardingProgress.for(@user)
@@ -179,5 +189,53 @@ class TechnicianOnboardingProgressTest < ActiveSupport::TestCase
     sample = result.samples[:require].find { |row| row[:user_id] == @user.id }
     assert sample, "expected unverified tech in require samples"
     assert_equal "not_background_verified_require_profile", sample[:reason]
+  end
+
+  test "profile requires avatar, minimum hourly rate and travel radius but not availability" do
+    @profile.avatar.purge
+    @user.job_alert_preference.destroy
+    @profile.update!(availability: nil)
+    @user.reload
+
+    missing = TechnicianOnboardingProgress.for(@user).dig(:sections, :profile, :missing)
+    assert_includes missing, "avatar"
+    assert_includes missing, "min_hourly_rate"
+    assert_includes missing, "max_distance_miles"
+    refute_includes missing, "availability"
+  end
+
+  test "profile is complete without availability when avatar and preferences are set" do
+    @profile.update!(availability: nil)
+    progress = TechnicianOnboardingProgress.for(@user.reload)
+    assert progress.dig(:sections, :profile, :technician_complete)
+    assert_empty progress.dig(:sections, :profile, :missing)
+  end
+
+  test "zero minimum hourly rate does not satisfy the profile requirement" do
+    @user.job_alert_preference.update!(min_hourly_rate_cents: 0)
+    missing = TechnicianOnboardingProgress.for(@user.reload).dig(:sections, :profile, :missing)
+    assert_includes missing, "min_hourly_rate"
+  end
+
+  test "background check action needs acknowledgements and submitted intake, not a Checkr start" do
+    section = TechnicianOnboardingProgress.for(@user).dig(:sections, :verification)
+    assert_includes section[:missing], "background_check"
+    assert_equal false, section.dig(:background, :intake_submitted)
+
+    BackgroundCheckIntake.create!(
+      user: @user, first_name: "Alex", no_middle_name: true, last_name: "Tech",
+      email: @user.email, phone: "5551112222", zip_code: "78701",
+      ssn: "123-45-6789", submitted_at: Time.current
+    )
+    section = TechnicianOnboardingProgress.for(@user.reload).dig(:sections, :verification)
+    assert_includes section[:missing], "background_check", "intake without acknowledgements is not enough"
+
+    BackgroundCheckAcknowledgement::TYPES.each do |type|
+      BackgroundCheckAcknowledgementService.upsert!(user: @user, acknowledgement_type: type, accepted: true, actor_user: @user)
+    end
+    section = TechnicianOnboardingProgress.for(@user.reload).dig(:sections, :verification)
+    refute_includes section[:missing], "background_check"
+    assert_equal true, section.dig(:background, :intake_submitted)
+    assert_equal true, section[:external_pending]
   end
 end

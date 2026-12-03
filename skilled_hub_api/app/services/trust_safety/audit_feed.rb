@@ -24,7 +24,9 @@ module TrustSafety
       "reference_admin_destroyed" => "Reference removed by admin",
       "document_admin_created" => "Credential added by admin",
       "document_admin_updated" => "Credential updated by admin",
-      "reviewer_note" => "Reviewer note"
+      "reviewer_note" => "Reviewer note",
+      "background_check_intake_submitted" => "Background check information submitted",
+      "background_check_ssn_revealed" => "Background check SSN viewed"
     }.freeze
 
     ENTITY_ITEM_TYPES = {

@@ -464,6 +464,85 @@ module Api
 
       private
 
+      test "background check intake requires acknowledgements" do
+        user, = create_technician_with_membership("basic", "verification-intake-noack@example.com")
+
+        post "/api/v1/verification/background_check_intake",
+             params: intake_params,
+             headers: auth_header_for(user),
+             as: :json
+
+        assert_response :unprocessable_entity
+        assert_equal "acknowledgements_required", JSON.parse(response.body)["code"]
+        assert_nil BackgroundCheckIntake.find_by(user_id: user.id)
+      end
+
+      test "background check intake saves, never returns the full SSN, and hydrates on show" do
+        user, = create_technician_with_membership("basic", "verification-intake-save@example.com")
+        accept_acknowledgements!(user)
+
+        post "/api/v1/verification/background_check_intake",
+             params: intake_params,
+             headers: auth_header_for(user),
+             as: :json
+
+        assert_response :ok
+        assert_not_includes response.body, "123456789"
+        assert_not_includes response.body, "123-45-6789"
+        body = JSON.parse(response.body)
+        assert_equal "6789", body.dig("background_check_intake", "ssn_last4")
+        assert_equal true, body.dig("background_check_intake", "submitted")
+
+        intake = BackgroundCheckIntake.find_by!(user_id: user.id)
+        assert_equal "123456789", intake.decrypted_ssn
+        assert_nil BackgroundCheck.find_by(user_id: user.id), "submitting intake must not start a Checkr check"
+        assert VerificationAuditLog.exists?(user_id: user.id, action: "background_check_intake_submitted")
+
+        get "/api/v1/verification", headers: auth_header_for(user), as: :json
+        assert_response :ok
+        assert_not_includes response.body, "123456789"
+        shown = JSON.parse(response.body).fetch("background_check_intake")
+        assert_equal true, shown["submitted"]
+        assert_equal "Taylor", shown["first_name"]
+      end
+
+      test "background check intake rejects invalid data" do
+        user, = create_technician_with_membership("basic", "verification-intake-invalid@example.com")
+        accept_acknowledgements!(user)
+
+        post "/api/v1/verification/background_check_intake",
+             params: intake_params.merge(ssn: "123", zip_code: "12"),
+             headers: auth_header_for(user),
+             as: :json
+
+        assert_response :unprocessable_entity
+        errors = JSON.parse(response.body)["errors"]
+        assert errors.key?("ssn")
+        assert errors.key?("zip_code")
+      end
+
+      test "unsubmitted technician sees submitted false on show" do
+        user, = create_technician_with_membership("basic", "verification-intake-empty@example.com")
+
+        get "/api/v1/verification", headers: auth_header_for(user), as: :json
+
+        assert_response :ok
+        assert_equal false, JSON.parse(response.body).dig("background_check_intake", "submitted")
+      end
+
+      def intake_params
+        {
+          first_name: "Taylor",
+          middle_name: "",
+          no_middle_name: true,
+          last_name: "Rivera",
+          email: "taylor@example.com",
+          phone: "(555) 123-4567",
+          zip_code: "78701",
+          ssn: "123-45-6789"
+        }
+      end
+
       def create_technician_with_membership(level, email)
         user = User.create!(
           email: email,

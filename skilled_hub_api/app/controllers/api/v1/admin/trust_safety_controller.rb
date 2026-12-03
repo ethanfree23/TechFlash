@@ -37,6 +37,25 @@ module Api
           render json: { error: "Technician not found" }, status: :not_found
         end
 
+        def background_check_intake
+          user = find_technician_user!(params[:user_id])
+          intake = BackgroundCheckIntake.find_by(user_id: user.id)
+          reveal = intake.present? && ActiveModel::Type::Boolean.new.cast(params[:reveal_ssn]) == true
+
+          if reveal
+            VerificationAuditLog.record!(
+              user: user,
+              actor_user: @current_user,
+              entity: intake,
+              action: "background_check_ssn_revealed"
+            )
+          end
+
+          render json: { background_check_intake: intake&.as_admin_json(reveal_ssn: reveal) }, status: :ok
+        rescue ActiveRecord::RecordNotFound
+          render json: { error: "Technician not found" }, status: :not_found
+        end
+
         def item
           record = find_item!(params[:item_type], params[:id])
           payload = serialize_item(record, detail: true)
