@@ -2,11 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   verificationAPI,
   verificationReferencesAPI,
-  documentsAPI,
 } from '../../../api/api';
 import { OnboardingActions } from '../OnboardingShell';
 import { VERIFICATION_SUBSTEPS } from '../onboardingSteps';
 import BackgroundCheckIntake from './BackgroundCheckIntake';
+import LicenseCredentialsStep from './LicenseCredentialsStep';
 
 const inputClass =
   'w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none focus:border-tf-orange focus:ring-2 focus:ring-tf-orange/20';
@@ -15,6 +15,7 @@ export default function VerificationSteps({
   section,
   user,
   profile,
+  profileId,
   substep = 'licenses',
   onSubstepChange,
   onBack,
@@ -27,7 +28,7 @@ export default function VerificationSteps({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [refForm, setRefForm] = useState({ full_name: '', email: '', phone: '', company_name: '', relationship: '' });
-  const [licenseNote, setLicenseNote] = useState('');
+  const [licenseStatus, setLicenseStatus] = useState(null);
   const [skipLicense, setSkipLicense] = useState(false);
   const [bgStatus, setBgStatus] = useState(null);
 
@@ -93,35 +94,18 @@ export default function VerificationSteps({
     }
   };
 
-  const uploadLicense = async (file) => {
-    if (!file) return;
-    setSaving(true);
-    setError('');
-    try {
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('doc_type', 'license');
-      if (licenseNote.trim()) fd.append('title', licenseNote.trim());
-      await documentsAPI.upload(fd);
-      await load();
-      await onRefresh?.();
-    } catch (e) {
-      setError(e.message || 'Could not upload credential.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleContinue = async () => {
     setError('');
     if (substep === 'licenses') {
-      if (licenseRequired && !skipLicense) {
-        const docs = center?.documents || center?.checklist?.licenses || [];
-        const hasDoc = Array.isArray(docs) ? docs.length > 0 : section?.missing?.includes('trade_license') === false;
-        if (section?.missing?.includes('trade_license') && !hasDoc) {
-          setError('Upload a license or certification, or confirm you do not have one to upload yet.');
-          return;
-        }
+      const incomplete = licenseStatus?.incomplete || [];
+      if (incomplete.length > 0) {
+        setError('Finish your saved license: every license needs a title and a photo. Edit it, or add the missing details to continue.');
+        return;
+      }
+      const hasLicense = (licenseStatus?.count || 0) > 0;
+      if (licenseRequired && !skipLicense && !hasLicense && section?.missing?.includes('trade_license')) {
+        setError('Add a license or certification with a title and photo, or confirm you do not have one to add yet.');
+        return;
       }
       onSubstepChange('references');
       return;
@@ -182,39 +166,19 @@ export default function VerificationSteps({
         <div className="space-y-4">
           <p className="text-sm text-slate-600">
             {licenseRequired
-              ? 'Upload applicable trade licenses or certifications. Existing valid credentials already on file count.'
-              : 'If you have trade licenses or certifications, upload them here. This is optional unless you claim a credential.'}
+              ? 'Add your trade licenses or certifications. Each one needs a title and a photo; the number is optional.'
+              : 'If you have trade licenses or certifications, add them here. Each one needs a title and a photo; the number is optional.'}
           </p>
-          {(center?.documents || []).length > 0 ? (
-            <ul className="space-y-2">
-              {(center.documents || []).map((doc) => (
-                <li key={doc.id || doc.title} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
-                  <span className="font-medium">{doc.title || doc.doc_type || 'Credential'}</span>
-                  {doc.status ? <span className="ml-2 text-slate-500">· {doc.status}</span> : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-slate-500">No credentials uploaded yet.</p>
-          )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              className={inputClass}
-              placeholder="Credential title (optional)"
-              value={licenseNote}
-              onChange={(e) => setLicenseNote(e.target.value)}
-            />
-            <label className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100">
-              Upload file
-              <input
-                type="file"
-                className="hidden"
-                accept="image/*,.pdf"
-                onChange={(e) => uploadLicense(e.target.files?.[0])}
-              />
-            </label>
-          </div>
-          {!licenseRequired ? (
+          <LicenseCredentialsStep
+            profileId={profileId}
+            onStatusChange={setLicenseStatus}
+            onChanged={async () => {
+              setError('');
+              await load();
+              await onRefresh?.();
+            }}
+          />
+          {!licenseRequired && !(licenseStatus?.count > 0) ? (
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={skipLicense} onChange={(e) => setSkipLicense(e.target.checked)} />
               I don&apos;t have a license to upload right now
