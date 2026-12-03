@@ -254,18 +254,19 @@ export default function ProfileSteps({
     setSaving(true);
     try {
       const profileId = profile?.id;
-      await authAPI.updateMe({
+      const mePayload = {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         phone: form.phone.trim(),
-        job_alert_preference: {
-          min_hourly_rate_cents: form.min_hourly_rate
-            ? Math.round(Number(form.min_hourly_rate) * 100)
-            : null,
-          max_distance_miles: form.max_distance_miles ? Number(form.max_distance_miles) : null,
+      };
+      if (substep === 'preferences') {
+        mePayload.job_alert_preference = {
+          min_hourly_rate_cents: Math.round(Number(form.min_hourly_rate) * 100),
+          max_distance_miles: Number(form.max_distance_miles),
           trade_label: form.trade_type || undefined,
-        },
-      });
+        };
+      }
+      await authAPI.updateMe(mePayload);
 
       if (profileId) {
         const specialties = form.specialties;
