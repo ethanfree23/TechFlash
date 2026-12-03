@@ -27,7 +27,8 @@ class TechnicianOnboardingProgressTest < ActiveSupport::TestCase
       membership_level: "basic"
     )
     attach_avatar!(@profile)
-    JobAlertPreference.create!(user: @user, min_hourly_rate_cents: 3500, max_distance_miles: 40)
+    # Creating the profile already provisions a default preference (rate 0, radius 200).
+    @user.reload.job_alert_preference.update!(min_hourly_rate_cents: 3500, max_distance_miles: 40)
   end
 
   def attach_avatar!(profile)
