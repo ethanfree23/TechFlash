@@ -573,6 +573,11 @@ export const verificationAPI = {
       method: 'POST',
       body: JSON.stringify(payload || {}),
     }),
+  submitBackgroundCheckIntake: (payload) =>
+    apiRequest('/verification/background_check_intake', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }),
   resetDemoBackgroundCheck: () =>
     apiRequest('/verification/reset_demo_background_check', {
       method: 'POST',
@@ -1276,6 +1281,10 @@ export const adminTrustSafetyAPI = {
   queue: (params, options = {}) => apiRequest(`/admin/trust_safety/queue${trustSafetyQuery(params)}`, options),
   technicians: (params, options = {}) => apiRequest(`/admin/trust_safety/technicians${trustSafetyQuery(params)}`, options),
   technician: (userId) => apiRequest(`/admin/trust_safety/technicians/${userId}`),
+  backgroundCheckIntake: (userId, { revealSsn = false } = {}) =>
+    apiRequest(
+      `/admin/trust_safety/technicians/${userId}/background_check_intake${revealSsn ? '?reveal_ssn=true' : ''}`,
+    ),
   item: (itemType, id) => apiRequest(`/admin/trust_safety/items/${itemType}/${id}`),
   documentFile: (id) => apiRequest(`/admin/trust_safety/documents/${id}/file`),
   audit: (params, options = {}) => apiRequest(`/admin/trust_safety/audit${trustSafetyQuery(params)}`, options),

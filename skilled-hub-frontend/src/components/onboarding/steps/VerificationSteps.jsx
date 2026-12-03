@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   verificationAPI,
   verificationReferencesAPI,
@@ -6,12 +6,15 @@ import {
 } from '../../../api/api';
 import { OnboardingActions } from '../OnboardingShell';
 import { VERIFICATION_SUBSTEPS } from '../onboardingSteps';
+import BackgroundCheckIntake from './BackgroundCheckIntake';
 
 const inputClass =
   'w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none focus:border-tf-orange focus:ring-2 focus:ring-tf-orange/20';
 
 export default function VerificationSteps({
   section,
+  user,
+  profile,
   substep = 'licenses',
   onSubstepChange,
   onBack,
@@ -26,6 +29,16 @@ export default function VerificationSteps({
   const [refForm, setRefForm] = useState({ full_name: '', email: '', phone: '', company_name: '', relationship: '' });
   const [licenseNote, setLicenseNote] = useState('');
   const [skipLicense, setSkipLicense] = useState(false);
+  const [bgStatus, setBgStatus] = useState(null);
+
+  const handleBgStatus = useCallback((status) => {
+    setBgStatus(status);
+    setCenter((prev) =>
+      prev
+        ? { ...prev, background_check_acknowledgements: status.acks, background_check_intake: status.intake }
+        : prev,
+    );
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -50,7 +63,6 @@ export default function VerificationSteps({
   const licenseRequired = section?.license_required;
   const refCount = refs.length;
   const refsNeeded = Math.max(0, 3 - refCount);
-  const bg = section?.background || {};
 
   const addReference = async () => {
     if (!refForm.full_name.trim()) {
@@ -100,20 +112,6 @@ export default function VerificationSteps({
     }
   };
 
-  const startBackground = async () => {
-    setSaving(true);
-    setError('');
-    try {
-      await verificationAPI.startBackgroundCheck();
-      await load();
-      await onRefresh?.();
-    } catch (e) {
-      setError(e.message || 'Could not start background check.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleContinue = async () => {
     setError('');
     if (substep === 'licenses') {
@@ -136,9 +134,18 @@ export default function VerificationSteps({
       onSubstepChange('background');
       return;
     }
-    // background: technician must have started OR already verified/processing
-    if (section?.missing?.includes('background_check')) {
-      setError('Start your background check to continue. External review can finish after setup.');
+    // background: technician confirms the acknowledgements and submits their information;
+    // TechFlash staff start the check, so external review never blocks setup.
+    const bgDone =
+      bgStatus?.acksAccepted && bgStatus?.intakeSubmitted
+        ? true
+        : section?.background?.verified === true;
+    if (!bgDone) {
+      if (!bgStatus?.acksAccepted) {
+        setError('Check both required confirmations, then submit your background check information to continue.');
+      } else {
+        setError('Submit your background check information to continue.');
+      }
       return;
     }
     onContinue();
@@ -252,33 +259,16 @@ export default function VerificationSteps({
       ) : null}
 
       {substep === 'background' ? (
-        <div className="space-y-4">
-          <p className="text-sm text-slate-600">
-            A background check helps companies trust who they hire. You can finish account setup while Checkr or TechFlash finishes reviewing — you just need to start the process.
-          </p>
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="text-sm font-semibold text-slate-900">Status</p>
-            <p className="mt-1 text-sm text-slate-700">
-              {bg.verified
-                ? 'Verified'
-                : bg.label || bg.state || bg.color_bucket || 'Not started'}
-            </p>
-          </div>
-          {!bg.verified && section?.missing?.includes('background_check') ? (
-            <button
-              type="button"
-              onClick={startBackground}
-              disabled={saving}
-              className="min-h-12 rounded-xl bg-tf-orange px-5 text-sm font-bold text-white hover:bg-tf-orange-hover disabled:opacity-50"
-            >
-              {saving ? 'Starting…' : 'Start background check'}
-            </button>
-          ) : (
-            <p className="text-sm text-emerald-700 font-medium">
-              You&apos;ve completed the actions required from you for the background check.
-            </p>
-          )}
-        </div>
+        <BackgroundCheckIntake
+          center={center}
+          user={user}
+          profile={profile}
+          onStatusChange={handleBgStatus}
+          onSubmitted={async () => {
+            setError('');
+            await onRefresh?.();
+          }}
+        />
       ) : null}
 
       {error ? <p className="mt-4 text-sm font-medium text-red-600">{error}</p> : null}

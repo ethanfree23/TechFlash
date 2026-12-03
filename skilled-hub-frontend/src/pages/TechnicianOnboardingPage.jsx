@@ -267,6 +267,8 @@ export default function TechnicianOnboardingPage({ user, onUserUpdate, onLogout 
       {screen === 'verification' ? (
         <VerificationSteps
           section={progress?.sections?.verification}
+          user={currentUser}
+          profile={profile}
           substep={substep || 'licenses'}
           onSubstepChange={(s) => goTo('verification', s)}
           onBack={() => goTo('profile', 'preferences')}

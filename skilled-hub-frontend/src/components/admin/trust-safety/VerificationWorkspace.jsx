@@ -695,18 +695,125 @@ function CredentialsManager({ userId, items, onChanged, setToast }) {
   );
 }
 
+function BackgroundIntakeSection({ userId }) {
+  const [intake, setIntake] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [revealed, setRevealed] = useState(false);
+  const [revealing, setRevealing] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    setRevealed(false);
+    adminTrustSafetyAPI
+      .backgroundCheckIntake(userId)
+      .then((res) => {
+        if (!cancelled) setIntake(res?.background_check_intake || null);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e?.message || 'Could not load background check information.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const revealSsn = async () => {
+    setRevealing(true);
+    setError('');
+    try {
+      const res = await adminTrustSafetyAPI.backgroundCheckIntake(userId, { revealSsn: true });
+      setIntake(res?.background_check_intake || null);
+      setRevealed(true);
+    } catch (e) {
+      setError(e?.message || 'Could not reveal the SSN.');
+    } finally {
+      setRevealing(false);
+    }
+  };
+
+  const fullName = intake
+    ? [intake.first_name, intake.no_middle_name ? null : intake.middle_name, intake.last_name].filter(Boolean).join(' ')
+    : '';
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2" data-testid="bg-intake-section">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        Background check information (submitted by technician)
+      </p>
+      {loading ? (
+        <div className="h-12 rounded-md bg-slate-100 animate-pulse" aria-busy="true" />
+      ) : error ? (
+        <p className="text-xs font-medium text-red-600">{error}</p>
+      ) : !intake ? (
+        <p className="text-xs text-slate-500">Not submitted yet.</p>
+      ) : (
+        <>
+          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-700">
+            <div><dt className="inline text-slate-500">Name: </dt><dd className="inline font-medium">{fullName}</dd></div>
+            <div><dt className="inline text-slate-500">Email: </dt><dd className="inline font-medium">{intake.email}</dd></div>
+            <div><dt className="inline text-slate-500">Phone: </dt><dd className="inline font-medium">{formatPhoneDisplay(intake.phone) || intake.phone}</dd></div>
+            <div><dt className="inline text-slate-500">ZIP: </dt><dd className="inline font-medium">{intake.zip_code}</dd></div>
+            {intake.submitted_at && (
+              <div className="sm:col-span-2">
+                <dt className="inline text-slate-500">Submitted: </dt>
+                <dd className="inline font-medium">{formatDateTime(intake.submitted_at)}</dd>
+              </div>
+            )}
+            <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
+              <dt className="text-slate-500">SSN:</dt>
+              <dd className="font-mono font-medium" data-testid="bg-intake-ssn">
+                {revealed && intake.ssn ? intake.ssn.replace(/^(\d{3})(\d{2})(\d{4})$/, '$1-$2-$3') : intake.ssn_masked}
+              </dd>
+              {revealed ? (
+                <button
+                  type="button"
+                  onClick={() => setRevealed(false)}
+                  className="h-7 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Hide
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={revealSsn}
+                  disabled={revealing}
+                  className="h-7 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {revealing ? 'Revealing…' : 'Reveal SSN'}
+                </button>
+              )}
+            </div>
+          </dl>
+          <p className="text-[11px] text-slate-500">Revealing the SSN is recorded in the audit log.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function BackgroundPanel({ checks, userId }) {
   const latest = checks?.[0];
   if (!latest) {
     return (
-      <p className="text-xs text-slate-500 rounded-lg border border-dashed border-slate-200 px-3 py-4 text-center">
-        No Checkr background check has been initiated. The technician starts Checkr from their profile; Checkr consent and FCRA steps are preserved.
-      </p>
+      <div className="space-y-3">
+        <BackgroundIntakeSection userId={userId} />
+        <p className="text-xs text-slate-500 rounded-lg border border-dashed border-slate-200 px-3 py-4 text-center">
+          No Checkr background check has been initiated. TechFlash staff start the check from the information the technician submitted above; Checkr consent and FCRA steps are preserved.
+        </p>
+      </div>
     );
   }
   const checkr = latest.checkr || latest.checkr_summary || {};
   const lifecycle = latest.lifecycle || latest.lifecycle_summary || {};
   return (
+    <div className="space-y-3">
+    <BackgroundIntakeSection userId={userId} />
     <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <ItemStatusBadge status={latest.status} />
@@ -740,6 +847,7 @@ function BackgroundPanel({ checks, userId }) {
           </a>
         )}
       </div>
+    </div>
     </div>
   );
 }
