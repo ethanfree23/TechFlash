@@ -2,7 +2,11 @@
 
 # Builders for assessment tests. Follows the repo convention of creating records
 # inline with create! rather than fixtures/factories.
+require_relative "technician_directory_test_helper"
+
 module AssessmentTestHelper
+  include TechnicianDirectoryTestHelper
+
   # Builds a published assessment with a bank larger than the paper, so tests
   # exercise real randomization rather than "the bank is the paper".
   #
@@ -71,7 +75,7 @@ module AssessmentTestHelper
     question
   end
 
-  def create_technician!(email: nil, trade_type: "HVAC Technician")
+  def create_technician!(email: nil, trade_type: "HVAC Technician", directory_ready: true)
     user = User.create!(
       email: email || "assessment-tech-#{SecureRandom.hex(6)}@example.com",
       password: "password123",
@@ -87,6 +91,7 @@ module AssessmentTestHelper
       phone: "713-555-0100",
       city: "Houston"
     )
+    make_directory_ready!(user) if directory_ready
     [user, profile]
   end
 
@@ -98,7 +103,9 @@ module AssessmentTestHelper
       role: :company,
       phone: "713-555-0200"
     )
-    profile = CompanyProfile.create!(user: user, company_name: "Assessment Co", membership_level: "basic")
+    profile = CompanyProfile.create!(
+      user: user, company_name: "Assessment Co", membership_level: "basic", service_trades: TradeCatalog::OPTIONS
+    )
     [user, profile]
   end
 

@@ -13,6 +13,7 @@ module Api
         technicians = filter_by_verification(technicians)
         technicians = filter_by_badges(technicians)
         technicians = filter_by_assessment(technicians)
+        technicians = restrict_to_company_directory(technicians)
         render json: technicians, each_serializer: TechnicianProfileSerializer, status: :ok
       end
       
@@ -169,6 +170,17 @@ module Api
         record.avatar.purge if record.avatar.attached?
         record.avatar.attach(params[:avatar])
         true
+      end
+
+      # Companies only discover active, fully verified technicians in their own trades.
+      # Admins and other roles keep the unrestricted list.
+      def restrict_to_company_directory(scope)
+        return scope unless @current_user.company?
+
+        company_profile = @current_user.company_profile
+        scope = scope.where(user_id: TechnicianDirectoryEligibility.active_user_ids)
+        visible_ids = TechnicianDirectoryEligibility.visible_profile_ids(scope.to_a, company_profile: company_profile)
+        TechnicianProfile.where(id: visible_ids).includes(:user, technician_assessment_results: %i[assessment assessment_version])
       end
 
       def filter_by_query(scope)
