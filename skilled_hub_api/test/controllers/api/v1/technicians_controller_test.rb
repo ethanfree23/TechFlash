@@ -1,9 +1,11 @@
 require "test_helper"
+require_relative "../../../support/technician_directory_test_helper"
 
 module Api
   module V1
     class TechniciansControllerTest < ActionDispatch::IntegrationTest
       include AuthTestHelper
+      include TechnicianDirectoryTestHelper
 
       test "admin can merge current technician into selected technician by default" do
         admin = User.create!(
@@ -486,7 +488,7 @@ module Api
           password_confirmation: "password123",
           role: :company
         )
-        company_profile = CompanyProfile.create!(user: company_user, membership_level: "basic")
+        company_profile = CompanyProfile.create!(user: company_user, membership_level: "basic", service_trades: ["Electrician"])
         company_user.update_column(:company_profile_id, company_profile.id)
 
         verified_user = User.create!(
@@ -503,6 +505,7 @@ module Api
           availability: "Full-time",
           background_verified: true
         )
+        make_directory_ready!(verified_user)
         VerificationProfile.create!(
           user: verified_user,
           identity_status: :verified,
@@ -543,7 +546,82 @@ module Api
         assert_equal 1, ids.size
       end
 
+      test "company directory lists only active, fully verified technicians in the company's trades" do
+        company_user = create_directory_company!(service_trades: ["Electrician"])
+
+        ready = create_directory_technician!("ready", trade_type: "Electrician")
+        specialty = create_directory_technician!("specialty", trade_type: "Plumber")
+        specialty.update!(trade_qualifications: [{ trade_type: "Plumber" }, { trade_type: "Electrician" }])
+        wrong_trade = create_directory_technician!("wrong-trade", trade_type: "Automobile Technician")
+        unverified = create_directory_technician!("unverified", trade_type: "Electrician", ready: false)
+        disqualified = create_directory_technician!("disqualified", trade_type: "Electrician")
+        TechnicianActivation.ensure_for!(disqualified.user).update!(status: "disqualified")
+
+        get "/api/v1/technicians", headers: auth_header_for(company_user)
+
+        assert_response :ok
+        ids = JSON.parse(response.body).map { |row| row["id"] }
+        assert_equal [ready.id, specialty.id].sort, ids.sort
+        assert_not_includes ids, wrong_trade.id
+        assert_not_includes ids, unverified.id
+        assert_not_includes ids, disqualified.id
+      end
+
+      test "company directory matches auto shops to automobile technicians" do
+        company_user = create_directory_company!(service_trades: ["Automobile Technician"])
+        auto = create_directory_technician!("auto", trade_type: "Automobile Technician")
+        create_directory_technician!("electric", trade_type: "Electrician")
+
+        get "/api/v1/technicians", headers: auth_header_for(company_user)
+
+        assert_response :ok
+        assert_equal [auto.id], JSON.parse(response.body).map { |row| row["id"] }
+      end
+
+      test "company with no service trades sees no technicians" do
+        company_user = create_directory_company!(service_trades: [])
+        create_directory_technician!("orphan", trade_type: "Electrician")
+
+        get "/api/v1/technicians", headers: auth_header_for(company_user)
+
+        assert_response :ok
+        assert_equal [], JSON.parse(response.body)
+      end
+
+      test "admin directory is not restricted by trade or verification" do
+        admin = User.create!(
+          email: "admin-directory@example.com", password: "password123", password_confirmation: "password123",
+          role: :admin
+        )
+        unverified = create_directory_technician!("admin-unverified", trade_type: "Electrician", ready: false)
+
+        get "/api/v1/technicians", headers: auth_header_for(admin)
+
+        assert_response :ok
+        assert_includes JSON.parse(response.body).map { |row| row["id"] }, unverified.id
+      end
+
       private
+
+      def create_directory_company!(service_trades:)
+        user = User.create!(
+          email: "directory-company-#{SecureRandom.hex(4)}@example.com", password: "password123",
+          password_confirmation: "password123", role: :company
+        )
+        profile = CompanyProfile.create!(user: user, membership_level: "basic", service_trades: service_trades)
+        user.update_column(:company_profile_id, profile.id)
+        user
+      end
+
+      def create_directory_technician!(label, trade_type:, ready: true)
+        user = User.create!(
+          email: "directory-#{label}-#{SecureRandom.hex(4)}@example.com", password: "password123",
+          password_confirmation: "password123", role: :technician, first_name: label
+        )
+        profile = TechnicianProfile.create!(user: user, trade_type: trade_type, availability: "Full-time")
+        make_directory_ready!(user) if ready
+        profile
+      end
 
       def with_stubbed_geocode(return_coords)
         singleton = GeocodingService.singleton_class
