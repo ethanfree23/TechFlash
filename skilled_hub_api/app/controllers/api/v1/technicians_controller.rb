@@ -178,7 +178,7 @@ module Api
         return scope unless @current_user.company?
 
         company_profile = @current_user.company_profile
-        scope = scope.where.not(user_id: TechnicianDirectoryEligibility.inactive_user_ids)
+        scope = scope.where(user_id: TechnicianDirectoryEligibility.active_user_ids)
         visible_ids = TechnicianDirectoryEligibility.visible_profile_ids(scope.to_a, company_profile: company_profile)
         TechnicianProfile.where(id: visible_ids).includes(:user, technician_assessment_results: %i[assessment assessment_version])
       end

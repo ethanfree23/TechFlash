@@ -4,14 +4,14 @@
 #
 # A technician is listed only when they are:
 #   A) fully verified / onboarded (TechnicianOnboardingReadiness is complete) and
-#      still active (admin has not parked them as disqualified, unresponsive or nurture), and
+#      active (admin activation status is ready, available or placed), and
 #   B) in a trade the company works in (any of the technician's trades matches any of the
 #      company's service trades).
 class TechnicianDirectoryEligibility
-  INACTIVE_ACTIVATION_STATUSES = %w[disqualified unresponsive nurture].freeze
+  ACTIVE_ACTIVATION_STATUSES = %w[ready available placed].freeze
 
-  def self.inactive_user_ids
-    TechnicianActivation.where(status: INACTIVE_ACTIVATION_STATUSES).select(:user_id)
+  def self.active_user_ids
+    TechnicianActivation.where(status: ACTIVE_ACTIVATION_STATUSES).select(:user_id)
   end
 
   def self.company_trade_labels(company_profile)
@@ -19,8 +19,6 @@ class TechnicianDirectoryEligibility
   end
 
   def self.trade_match?(technician_profile, company_labels)
-    return false if company_labels.blank?
-
     technician_trades = technician_profile.effective_trade_qualifications.map { |qual| qual[:trade_type] }
     (TradeCatalog.matchable_labels_for(technician_trades) & company_labels).any?
   end
@@ -29,8 +27,6 @@ class TechnicianDirectoryEligibility
   # profile may see. Verification readiness is only computed for trade matches.
   def self.visible_profile_ids(profiles, company_profile:)
     company_labels = company_trade_labels(company_profile)
-    return [] if company_labels.empty?
-
     matching = profiles.select { |profile| trade_match?(profile, company_labels) }
     return [] if matching.empty?
 

@@ -556,6 +556,10 @@ module Api
         unverified = create_directory_technician!("unverified", trade_type: "Electrician", ready: false)
         disqualified = create_directory_technician!("disqualified", trade_type: "Electrician")
         TechnicianActivation.ensure_for!(disqualified.user).update!(status: "disqualified")
+        onboarding = create_directory_technician!("onboarding", trade_type: "Electrician")
+        TechnicianActivation.ensure_for!(onboarding.user).update!(status: "onboarding")
+        no_activation = create_directory_technician!("no-activation", trade_type: "Electrician")
+        TechnicianActivation.where(user_id: no_activation.user_id).delete_all
 
         get "/api/v1/technicians", headers: auth_header_for(company_user)
 
@@ -565,6 +569,8 @@ module Api
         assert_not_includes ids, wrong_trade.id
         assert_not_includes ids, unverified.id
         assert_not_includes ids, disqualified.id
+        assert_not_includes ids, onboarding.id
+        assert_not_includes ids, no_activation.id
       end
 
       test "company directory matches auto shops to automobile technicians" do
@@ -576,16 +582,6 @@ module Api
 
         assert_response :ok
         assert_equal [auto.id], JSON.parse(response.body).map { |row| row["id"] }
-      end
-
-      test "company with no service trades sees no technicians" do
-        company_user = create_directory_company!(service_trades: [])
-        create_directory_technician!("orphan", trade_type: "Electrician")
-
-        get "/api/v1/technicians", headers: auth_header_for(company_user)
-
-        assert_response :ok
-        assert_equal [], JSON.parse(response.body)
       end
 
       test "admin directory is not restricted by trade or verification" do

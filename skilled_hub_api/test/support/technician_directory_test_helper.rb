@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Builds the data TechnicianOnboardingReadiness needs to report a technician as
-# complete, which is what the company technician directory requires.
+# complete and an active activation status, which the company technician directory requires.
 module TechnicianDirectoryTestHelper
   MINI_PNG = Base64.decode64(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
@@ -30,6 +30,7 @@ module TechnicianDirectoryTestHelper
         technician_user: user, full_name: "Reference #{index}", email: "ref#{index}-#{SecureRandom.hex(4)}@example.com"
       )
     end
+    TechnicianActivation.ensure_for!(user).update!(status: "available")
     user
   end
 end
