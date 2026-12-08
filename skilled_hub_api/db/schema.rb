@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_12_03_130000) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_08_120000) do
   create_table "ach_feature_audits", force: :cascade do |t|
     t.string "scope", null: false
     t.integer "company_profile_id"
@@ -949,6 +949,11 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_03_130000) do
     t.integer "primary_contact_user_id"
     t.json "additional_contact_user_ids", default: [], null: false
     t.boolean "posted_under_funding_waiver", default: false, null: false
+    t.string "schedule_type"
+    t.string "daily_start_time"
+    t.string "daily_end_time"
+    t.integer "unpaid_break_minutes"
+    t.decimal "scheduled_hours_per_week", precision: 8, scale: 2
     t.index ["company_membership_tier_config_id"], name: "index_jobs_on_company_membership_tier_config_id"
     t.index ["company_profile_id"], name: "index_jobs_on_company_profile_id"
     t.index ["funding_status"], name: "index_jobs_on_funding_status"
@@ -957,6 +962,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_03_130000) do
     t.index ["primary_contact_user_id"], name: "index_jobs_on_primary_contact_user_id"
     t.index ["rolling_start_rule_type"], name: "index_jobs_on_rolling_start_rule_type"
     t.index ["schedule_flexibility"], name: "index_jobs_on_schedule_flexibility"
+    t.index ["schedule_type"], name: "index_jobs_on_schedule_type"
     t.index ["share_token"], name: "index_jobs_on_share_token", unique: true
     t.index ["start_mode"], name: "index_jobs_on_start_mode"
     t.index ["technician_membership_tier_config_id"], name: "index_jobs_on_technician_membership_tier_config_id"

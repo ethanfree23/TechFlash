@@ -8,6 +8,8 @@ import ConfirmModal from '../components/ConfirmModal';
 import WorkScheduleCalendarPopup from '../components/WorkScheduleCalendarPopup';
 import PotentialFullTimeToggle from '../components/jobs/PotentialFullTimeToggle';
 import ScheduleFlexibilityField from '../components/jobs/ScheduleFlexibilityField';
+import WorkScheduleFields from '../components/jobs/WorkScheduleFields';
+import WorkScheduleDetails from '../components/jobs/WorkScheduleDetails';
 import { EXPERIENCE_YEAR_OPTIONS } from '../constants/experienceSelect';
 import { TRADE_OPTIONS } from '../constants/trades';
 import { isTechnicianClass, technicianClassSelectOptions, technicianClassLabel, technicianClassSlug } from '../constants/technicianClass';
@@ -16,12 +18,17 @@ import { confirmStripeCardPayment } from '../utils/confirmStripePayment';
 import { auth } from '../auth';
 import { JOB_STATUS_KEYS, jobStatusLabel, normalizeJobStatusKey } from '../utils/jobStatus';
 import {
-  WEEKDAY_OPTIONS,
   WEEKEND_WORK_OPTIONS,
   DAY_WORK_POLICY_OPTIONS,
   DEFAULT_STANDARD_WORK_DAYS,
+  SCHEDULE_TYPE_PRESETS,
+  applyScheduleTypePreset,
   buildScheduleSummary,
+  paidHoursPerDay,
+  scheduledHoursPerWeek,
 } from '../utils/workSchedule';
+
+const DEFAULT_SCHEDULE = applyScheduleTypePreset('five_eight');
 
 const ROLLING_WEEKDAY_OPTIONS = [
   { value: '0', label: 'Sunday' },
@@ -74,7 +81,9 @@ const EditJob = () => {
     title: '', description: '', skill_class: '', trade_type: '', minimum_years_experience: '', notes: '', required_certifications: [''], address: '', city: '', state: '', zip_code: '', country: '', status: 'open',
     hourly_rate_cents: '', hours_per_day: '8', days: '', pay_basis: 'actual_hours_worked', start_mode: 'hard_start',
     require_background_check: false, require_identity_verification: false, minimum_verified_references: '0',
-    weekend_work_policy: 'prohibited', standard_work_days: DEFAULT_STANDARD_WORK_DAYS, standard_day_shifts: {},
+    weekend_work_policy: 'prohibited', standard_work_days: DEFAULT_SCHEDULE.standardWorkDays, standard_day_shifts: DEFAULT_SCHEDULE.standardDayShifts,
+    schedule_type: DEFAULT_SCHEDULE.scheduleType, daily_start_time: DEFAULT_SCHEDULE.dailyStartTime, daily_end_time: DEFAULT_SCHEDULE.dailyEndTime,
+    unpaid_break_minutes: DEFAULT_SCHEDULE.unpaidBreakMinutes,
     saturday_work_policy: 'unavailable', sunday_work_policy: 'unavailable', saturday_multiplier: '1.5', sunday_multiplier: '1.5',
     weekend_requires_company_approval: true, weekend_requires_technician_acceptance: true,
     overtime_enabled: false, daily_overtime_threshold_hours: '', weekly_overtime_threshold_hours: '', overtime_multiplier: '1.5',
@@ -128,12 +137,16 @@ const EditJob = () => {
           require_identity_verification: Boolean(data.require_identity_verification),
           minimum_verified_references: String(data.minimum_verified_references ?? 0),
           hourly_rate_cents: hasHourlyRate ? (data.hourly_rate_cents / 100).toFixed(2) : '',
-          hours_per_day: data.hours_per_day ?? 8,
+          hours_per_day: data.hours_per_day ?? DEFAULT_SCHEDULE.hoursPerDay,
           days: data.days ?? '',
           pay_basis: data.pay_basis === 'guaranteed_job_pay' ? 'guaranteed_job_pay' : 'actual_hours_worked',
           weekend_work_policy: data.weekend_work_policy || 'prohibited',
           standard_work_days: Array.isArray(data.standard_work_days) && data.standard_work_days.length ? data.standard_work_days : DEFAULT_STANDARD_WORK_DAYS,
           standard_day_shifts: data.standard_day_shifts || {},
+          schedule_type: SCHEDULE_TYPE_PRESETS[data.schedule_type] ? data.schedule_type : (data.schedule_type ? 'custom' : 'five_eight'),
+          daily_start_time: data.daily_start_time || DEFAULT_SCHEDULE.dailyStartTime,
+          daily_end_time: data.daily_end_time || DEFAULT_SCHEDULE.dailyEndTime,
+          unpaid_break_minutes: data.unpaid_break_minutes != null ? String(data.unpaid_break_minutes) : DEFAULT_SCHEDULE.unpaidBreakMinutes,
           saturday_work_policy: data.saturday_work_policy || 'unavailable',
           sunday_work_policy: data.sunday_work_policy || 'unavailable',
           saturday_multiplier: data.saturday_multiplier != null ? String(data.saturday_multiplier) : '1.5',
@@ -329,6 +342,13 @@ const EditJob = () => {
         weekend_work_policy: form.weekend_work_policy,
         standard_work_days: form.standard_work_days,
         standard_day_shifts: form.standard_day_shifts,
+        schedule_type: form.schedule_type || null,
+        daily_start_time: form.daily_start_time || null,
+        daily_end_time: form.daily_end_time || null,
+        unpaid_break_minutes: form.unpaid_break_minutes === '' || form.unpaid_break_minutes == null
+          ? null
+          : Math.max(0, parseInt(form.unpaid_break_minutes, 10) || 0),
+        scheduled_hours_per_week: scheduledHoursPerWeek(hpd, form.standard_work_days),
         saturday_work_policy: form.saturday_work_policy,
         sunday_work_policy: form.sunday_work_policy,
         saturday_multiplier: form.saturday_work_policy === 'premium_rate' ? Number(form.saturday_multiplier) : null,
@@ -660,7 +680,7 @@ const EditJob = () => {
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-1.5">Hours per day</label>
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">Hours per day (paid)</label>
               <input
                 type="number"
                 min="1"
@@ -669,8 +689,13 @@ const EditJob = () => {
                 className={fieldClass}
                 value={form.hours_per_day}
                 onChange={handleChange}
-                disabled={termsLocked}
+                disabled={termsLocked || Boolean(form.daily_start_time && form.daily_end_time)}
               />
+              <p className="text-xs text-slate-500 mt-0.5">
+                {form.daily_start_time && form.daily_end_time
+                  ? 'Calculated from Work schedule start, end, and unpaid break.'
+                  : 'Matches the selected work schedule.'}
+              </p>
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-800 mb-1.5">Number of days</label>
@@ -796,39 +821,38 @@ const EditJob = () => {
           )}
         </div>
         <div className={sectionCardClass}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h3 className="font-semibold text-slate-900">Work schedule</h3>
-              <p className="text-xs text-slate-500">Set standard working days and shift windows.</p>
-            </div>
-            <button type="button" className="rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700" onClick={() => setCalendarOpen(true)}>
-              Open calendar
-            </button>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {WEEKDAY_OPTIONS.map((opt) => {
-              const selected = (form.standard_work_days || []).includes(opt.value);
-              return (
-                <label key={opt.value} className={`rounded border px-2 py-1 text-sm ${selected ? 'border-blue-400 bg-blue-50' : 'border-slate-200 bg-white'}`}>
-                  <input
-                    type="checkbox"
-                    className="mr-2"
-                    checked={selected}
-                    onChange={(e) => {
-                      setForm((prev) => ({
-                        ...prev,
-                        standard_work_days: e.target.checked
-                          ? [...(prev.standard_work_days || []), opt.value].sort((a, b) => a - b)
-                          : (prev.standard_work_days || []).filter((d) => d !== opt.value),
-                      }));
-                    }}
-                  />
-                  {opt.label}
-                </label>
-              );
-            })}
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {termsLocked ? (
+            <WorkScheduleDetails job={{ ...job, ...form, unpaid_break_minutes: form.unpaid_break_minutes }} />
+          ) : (
+            <WorkScheduleFields
+              scheduleType={form.schedule_type}
+              standardWorkDays={form.standard_work_days}
+              dailyStartTime={form.daily_start_time}
+              dailyEndTime={form.daily_end_time}
+              unpaidBreakMinutes={form.unpaid_break_minutes}
+              hoursPerDay={form.hours_per_day}
+              disabled={termsLocked}
+              labelClass={labelClass}
+              fieldClass={fieldClass}
+              onOpenCalendar={() => setCalendarOpen(true)}
+              onChange={(patch) => {
+                setForm((prev) => ({
+                  ...prev,
+                  ...(patch.scheduleType !== undefined ? { schedule_type: patch.scheduleType } : {}),
+                  ...(patch.standardWorkDays !== undefined ? { standard_work_days: patch.standardWorkDays } : {}),
+                  ...(patch.hoursPerDay !== undefined ? { hours_per_day: patch.hoursPerDay } : {}),
+                  ...(patch.dailyStartTime !== undefined ? { daily_start_time: patch.dailyStartTime } : {}),
+                  ...(patch.dailyEndTime !== undefined ? { daily_end_time: patch.dailyEndTime } : {}),
+                  ...(patch.unpaidBreakMinutes !== undefined ? { unpaid_break_minutes: patch.unpaidBreakMinutes } : {}),
+                  ...(patch.standardDayShifts !== undefined ? { standard_day_shifts: patch.standardDayShifts } : {}),
+                  ...(patch.weekendWorkPolicy !== undefined ? { weekend_work_policy: patch.weekendWorkPolicy } : {}),
+                  ...(patch.saturdayWorkPolicy !== undefined ? { saturday_work_policy: patch.saturdayWorkPolicy } : {}),
+                  ...(patch.sundayWorkPolicy !== undefined ? { sunday_work_policy: patch.sundayWorkPolicy } : {}),
+                }));
+              }}
+            />
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
             <div>
               <label className={labelClass}>Hard deadline</label>
               <DateTimeInput
@@ -1021,7 +1045,24 @@ const EditJob = () => {
         selectedDays={form.standard_work_days}
         shiftsByDay={form.standard_day_shifts}
         onApply={({ selectedDays, shiftsByDay }) => {
-          setForm((prev) => ({ ...prev, standard_work_days: selectedDays, standard_day_shifts: shiftsByDay }));
+          const firstDay = selectedDays?.[0];
+          const sample = firstDay != null ? shiftsByDay?.[String(firstDay)] : null;
+          const nextStart = sample?.start_time || form.daily_start_time;
+          const nextEnd = sample?.end_time || form.daily_end_time;
+          const paid = paidHoursPerDay({
+            startTime: nextStart,
+            endTime: nextEnd,
+            unpaidBreakMinutes: form.unpaid_break_minutes,
+          });
+          setForm((prev) => ({
+            ...prev,
+            schedule_type: 'custom',
+            standard_work_days: selectedDays,
+            standard_day_shifts: shiftsByDay,
+            daily_start_time: nextStart,
+            daily_end_time: nextEnd,
+            hours_per_day: paid != null ? String(Math.round(paid)) : prev.hours_per_day,
+          }));
           setCalendarOpen(false);
         }}
       />

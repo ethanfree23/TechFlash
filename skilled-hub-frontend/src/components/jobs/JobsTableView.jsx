@@ -10,6 +10,8 @@ import {
   getClaimedTechnicianName,
 } from '../../utils/jobDisplayUtils';
 import { technicianClassLabel } from '../../constants/technicianClass';
+import WorkScheduleBadge from './WorkScheduleBadge';
+import { scheduleBadgeForJob } from '../../utils/workSchedule';
 
 const ROW_BG = {
   open: 'hover:bg-blue-50/40',
@@ -46,6 +48,7 @@ export default function JobsTableView({
               <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">Location</th>
               <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">Start</th>
               <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">Pay</th>
+              <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">Schedule</th>
               <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">Status</th>
               {showClaimedByCol && (
                 <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500">Claimed By</th>
@@ -83,6 +86,9 @@ export default function JobsTableView({
                   <td className="px-3 py-3 text-slate-600 max-w-[10rem] truncate text-xs">{formatJobLocation(job) || '—'}</td>
                   <td className="px-3 py-3 text-slate-600 whitespace-nowrap text-xs">{formatJobStart(job) || '—'}</td>
                   <td className="px-3 py-3 text-slate-900 font-semibold whitespace-nowrap text-xs">{formatJobPay(job) || '—'}</td>
+                  <td className="px-3 py-3 whitespace-nowrap text-xs">
+                    {scheduleBadgeForJob(job) ? <WorkScheduleBadge job={job} /> : '—'}
+                  </td>
                   <td className="px-3 py-3">
                     <JobStatusBadge job={job} layout="inline" />
                   </td>

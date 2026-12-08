@@ -49,6 +49,9 @@ class Job < ApplicationRecord
     hard_end: 1
   }, scopes: false, prefix: :schedule
 
+  # Skilled-trades schedule pattern. Nil means legacy/unset — do not infer 5/8.
+  SCHEDULE_TYPES = Schedule::WorkSchedule::PRESETS.keys.freeze
+
   # Not a guarantee of employment. See POTENTIAL_FULL_TIME_DISCLAIMER.
   POTENTIAL_FULL_TIME_DISCLAIMER =
     "This position may lead to a permanent role with the company. Permanent employment is not guaranteed."
@@ -251,6 +254,16 @@ class Job < ApplicationRecord
     Array(standard_work_days).map(&:to_i).include?(cwday.to_i)
   end
 
+  def work_schedule_display
+    return nil unless has_attribute?(:schedule_type)
+
+    Schedule::WorkSchedule.display_payload(self)
+  end
+
+  def two_week_funding_hours
+    JobMoney.two_week_funding_hours(hours_per_day, standard_work_days)
+  end
+
   # The date/time the work must be finished by, when the company declared a hard end.
   def hard_end_boundary_at
     return nil unless has_attribute?(:schedule_flexibility) && schedule_hard_end?
@@ -304,6 +317,8 @@ class Job < ApplicationRecord
   validates :overtime_multiplier, numericality: { greater_than_or_equal_to: 1.0, less_than_or_equal_to: 3.0 }, allow_nil: true
   validates :saturday_multiplier, numericality: { greater_than_or_equal_to: 1.0, less_than_or_equal_to: 3.0 }, allow_nil: true
   validates :sunday_multiplier, numericality: { greater_than_or_equal_to: 1.0, less_than_or_equal_to: 3.0 }, allow_nil: true
+  validates :unpaid_break_minutes, numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 240 }, allow_nil: true
+  validates :schedule_type, inclusion: { in: SCHEDULE_TYPES }, allow_nil: true
   validates_safe_text :title, :description, :notes, :skill_class, max_length: 4_000
   has_many :conversations, dependent: :destroy
   has_many :ratings, dependent: :destroy
@@ -315,6 +330,7 @@ class Job < ApplicationRecord
   validate :validate_weekend_policy_rules
   validate :validate_overtime_fields
   validate :validate_shift_time_windows
+  validate :validate_daily_work_schedule_times
 
   # In-progress jobs whose scheduled end has passed and which are therefore due for
   # auto-completion. Auto-completion itself is an explicit, locked, settling lifecycle
@@ -392,6 +408,58 @@ class Job < ApplicationRecord
     self.saturday_multiplier = saturday_multiplier.presence&.to_d
     self.sunday_multiplier = sunday_multiplier.presence&.to_d
     self.potential_full_time_details = {} unless potential_full_time_details.is_a?(Hash)
+    normalize_work_schedule_pattern_fields
+  end
+
+  def normalize_work_schedule_pattern_fields
+    return unless has_attribute?(:schedule_type)
+
+    self.schedule_type = schedule_type.to_s.strip.presence
+    self.daily_start_time = normalize_hhmm(daily_start_time)
+    self.daily_end_time = normalize_hhmm(daily_end_time)
+    if unpaid_break_minutes.present?
+      self.unpaid_break_minutes = unpaid_break_minutes.to_i
+    end
+
+    # When wall-clock times are provided, derive paid hours/day so funding uses
+    # scheduled paid hours rather than an assumed 8-hour day. Never rewrite paid
+    # hours after funding terms are locked — accrued obligations stay authoritative.
+    unless funded_terms_locked?
+      paid = Schedule::WorkSchedule.paid_hours_per_day(
+        start_time: daily_start_time,
+        end_time: daily_end_time,
+        unpaid_break_minutes: unpaid_break_minutes
+      )
+      if paid.present?
+        rounded = paid.round(0, BigDecimal::ROUND_HALF_UP).to_i
+        self.hours_per_day = [[rounded, 1].max, 24].min
+      end
+    end
+
+    sync_standard_day_shifts_from_daily_times! unless funded_terms_locked?
+    weekly = Schedule::WorkSchedule.scheduled_hours_per_week(hours_per_day, standard_work_days)
+    self.scheduled_hours_per_week = weekly if has_attribute?(:scheduled_hours_per_week)
+  end
+
+  def normalize_hhmm(value)
+    raw = value.to_s.strip
+    return nil if raw.blank?
+
+    match = raw.match(Schedule::WorkSchedule::TIME_FORMAT)
+    return nil unless match
+
+    format("%02d:%02d", match[1].to_i, match[2].to_i)
+  end
+
+  def sync_standard_day_shifts_from_daily_times!
+    return if daily_start_time.blank? || daily_end_time.blank?
+
+    shift = { "start_time" => daily_start_time, "end_time" => daily_end_time }
+    next_map = (standard_day_shifts || {}).dup
+    Array(standard_work_days).each do |day|
+      next_map[day.to_s] = shift
+    end
+    self.standard_day_shifts = normalize_shift_map(next_map)
   end
 
   def sync_price_cents
@@ -531,5 +599,27 @@ class Job < ApplicationRecord
       errors.add(:base, "Shift end time must be after shift start time.")
       break
     end
+  end
+
+  def validate_daily_work_schedule_times
+    return unless has_attribute?(:daily_start_time)
+
+    if daily_start_time.present? && Schedule::WorkSchedule.parse_minutes(daily_start_time).nil?
+      errors.add(:daily_start_time, "must be a valid time (HH:MM).")
+    end
+    if daily_end_time.present? && Schedule::WorkSchedule.parse_minutes(daily_end_time).nil?
+      errors.add(:daily_end_time, "must be a valid time (HH:MM).")
+    end
+
+    return if daily_start_time.blank? || daily_end_time.blank?
+
+    paid = Schedule::WorkSchedule.paid_hours_per_day(
+      start_time: daily_start_time,
+      end_time: daily_end_time,
+      unpaid_break_minutes: unpaid_break_minutes
+    )
+    return if paid.present?
+
+    errors.add(:base, "Daily working hours must leave positive paid time after the unpaid break.")
   end
 end

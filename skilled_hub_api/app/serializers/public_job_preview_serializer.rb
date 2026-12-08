@@ -29,11 +29,56 @@ class PublicJobPreviewSerializer < ActiveModel::Serializer
              :rolling_start_days_after_acceptance,
              :rolling_start_weekday,
              :rolling_start_weekday_time,
+             :schedule_type,
+             :daily_start_time,
+             :daily_end_time,
+             :unpaid_break_minutes,
+             :scheduled_hours_per_week,
+             :standard_work_days,
+             :work_schedule_display,
              :timeline,
              :created_at,
              :updated_at
 
   attribute :company_preview
+
+  def schedule_type
+    return nil unless object.has_attribute?(:schedule_type)
+
+    object.schedule_type
+  end
+
+  def daily_start_time
+    return nil unless object.has_attribute?(:daily_start_time)
+
+    object.daily_start_time
+  end
+
+  def daily_end_time
+    return nil unless object.has_attribute?(:daily_end_time)
+
+    object.daily_end_time
+  end
+
+  def unpaid_break_minutes
+    return nil unless object.has_attribute?(:unpaid_break_minutes)
+
+    object.unpaid_break_minutes
+  end
+
+  def scheduled_hours_per_week
+    return nil unless object.has_attribute?(:scheduled_hours_per_week)
+
+    object.scheduled_hours_per_week
+  end
+
+  def standard_work_days
+    object.standard_work_days
+  end
+
+  def work_schedule_display
+    object.work_schedule_display
+  end
 
   def company_preview
     cp = object.company_profile

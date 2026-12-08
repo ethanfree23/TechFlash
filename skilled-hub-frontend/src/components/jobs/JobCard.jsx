@@ -12,6 +12,7 @@ import {
 import JobStatusBadge from './JobStatusBadge';
 import JobCardActions from './JobCardActions';
 import { PotentialFullTimeBadge, ScheduleConflictBadge } from './JobFlagBadges';
+import WorkScheduleBadge from './WorkScheduleBadge';
 import { getCardSurfaceClasses } from '../../utils/jobStatus';
 import {
   hasScheduleConflict,
@@ -33,6 +34,7 @@ import {
   matchesSavedSearch,
 } from '../../utils/jobDisplayUtils';
 import { formatExperienceShort } from '../../constants/experienceSelect';
+import { formatJobWorkSchedule } from '../../utils/workSchedule';
 
 function MetaRow({ icon: Icon, children, highlight }) {
   return (
@@ -63,6 +65,7 @@ export default function JobCard({
   const start = formatJobStart(job);
   const location = formatJobLocation(job);
   const certs = formatCertifications(job);
+  const workSchedule = formatJobWorkSchedule(job);
   const distance = role === 'technician' ? getJobDistance(job, technicianProfile) : null;
   const appCount = getApplicationCount(job);
   // A job that clashes with existing work is still shown; it is only blocked when there is
@@ -151,6 +154,7 @@ export default function JobCard({
         </p>
 
         <div className="flex flex-wrap gap-1 mb-3 min-h-[1.25rem]">
+          <WorkScheduleBadge job={job} />
           {job.skill_class && role !== 'company' && (
             <span className="inline-flex rounded-md bg-slate-100/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
               {technicianClassLabel(job.skill_class)}
@@ -177,7 +181,10 @@ export default function JobCard({
               {start}
             </MetaRow>
           )}
-          {duration && <MetaRow icon={FaClock}>{duration}</MetaRow>}
+          {workSchedule?.compact && (
+            <MetaRow icon={FaClock}>{workSchedule.compact}</MetaRow>
+          )}
+          {!workSchedule?.compact && duration && <MetaRow icon={FaClock}>{duration}</MetaRow>}
           {location && (
             <MetaRow icon={FaMapMarkerAlt}>
               {location}
