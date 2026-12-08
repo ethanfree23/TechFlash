@@ -386,9 +386,9 @@ const EditJob = () => {
           title: 'Bank debit started',
           message:
             updated.message ||
-            'Bank debit initiated. This job will publish when the ACH payment succeeds.',
+            'Bank debit initiated for the updated schedule estimate. This stays pending until the ACH payment succeeds.',
           variant: 'success',
-          onCloseAction: () => navigate('/dashboard'),
+          onCloseAction: () => navigate(`/jobs/${updated.job?.id || updated.id || id}`),
         });
         return;
       }
@@ -403,9 +403,11 @@ const EditJob = () => {
         title: publishedDraft ? 'Job posted!' : 'Job updated!',
         message: publishedDraft
           ? 'Your draft was published. Technicians can now discover and claim it.'
-          : 'Your changes have been saved.',
+          : (termsLocked && isAdmin
+            ? 'Work schedule saved. If paid hours changed, funding was reconciled to the new estimate.'
+            : 'Your changes have been saved.'),
         variant: 'success',
-        onCloseAction: () => navigate('/dashboard'),
+        onCloseAction: () => navigate(publishedDraft ? '/dashboard' : `/jobs/${updated?.job?.id || updated?.id || id}`),
       });
     } catch (err) {
       setAlertModal({ isOpen: true, title: 'Unable to update job', message: err.message || 'Failed to update job', variant: 'error' });
@@ -649,6 +651,9 @@ const EditJob = () => {
           {termsLocked && (
             <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
               Funded pay terms are locked. Use a counteroffer to change rate, hours, days, or pay basis.
+              {isAdmin
+                ? ' As an admin, you can still update the Work schedule below; if paid hours change, funding is reconciled to the new estimate.'
+                : ' To change the work schedule on a funded job, unpublish it first (if unclaimed), or ask an admin.'}
             </p>
           )}
           <div>
@@ -821,7 +826,7 @@ const EditJob = () => {
           )}
         </div>
         <div className={sectionCardClass}>
-          {termsLocked ? (
+          {termsLocked && !isAdmin ? (
             <WorkScheduleDetails job={{ ...job, ...form, unpaid_break_minutes: form.unpaid_break_minutes }} />
           ) : (
             <WorkScheduleFields
@@ -831,7 +836,7 @@ const EditJob = () => {
               dailyEndTime={form.daily_end_time}
               unpaidBreakMinutes={form.unpaid_break_minutes}
               hoursPerDay={form.hours_per_day}
-              disabled={termsLocked}
+              disabled={false}
               labelClass={labelClass}
               fieldClass={fieldClass}
               onOpenCalendar={() => setCalendarOpen(true)}
@@ -851,6 +856,11 @@ const EditJob = () => {
                 }));
               }}
             />
+          )}
+          {termsLocked && isAdmin && (
+            <p className="text-xs text-slate-600">
+              Admin schedule edits are allowed on funded jobs. Changing paid hours updates the estimate and reconciles funding; already-approved time entries stay authoritative for payouts.
+            </p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
             <div>
