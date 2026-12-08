@@ -275,14 +275,21 @@ module Api
         if (status_error = disallowed_status_change_error(job, incoming))
           return render json: { error: status_error }, status: :unprocessable_entity
         end
+        previous_hourly_rate_cents = job.hourly_rate_cents
+        previous_hours_per_day = job.hours_per_day
+        previous_days = job.days
+        admin_schedule_override = false
         if job.funded_terms_locked?
           # Schedule pattern fields can change paid hours/week estimates; keep them locked
           # with pay terms so already-accrued funding obligations are not rewritten.
-          locked = %w[
-            hourly_rate_cents hours_per_day days pay_basis price_cents
+          # Admins may update the work schedule on funded jobs; paid-hour changes are
+          # reconciled through JobFundingAdjustmentService after save.
+          pay_locked = %w[hourly_rate_cents hours_per_day days pay_basis price_cents]
+          schedule_locked = %w[
             schedule_type daily_start_time daily_end_time unpaid_break_minutes
             scheduled_hours_per_week standard_work_days
           ]
+          locked = @current_user&.admin? ? pay_locked : (pay_locked + schedule_locked)
           changed_locked = locked.select do |attr|
             next false unless incoming.key?(attr)
             next false unless job.respond_to?(attr)
@@ -293,6 +300,10 @@ module Api
             return render json: {
               error: "Funded job pay terms cannot be edited directly. Use a counteroffer or unpublish the job."
             }, status: :unprocessable_entity
+          end
+          if @current_user&.admin? && schedule_locked.any? { |attr| incoming.key?(attr) }
+            admin_schedule_override = true
+            job.allow_funded_schedule_update = true
           end
         end
         # Schedule/start changes on claimed priced jobs require verified cash first.
@@ -370,6 +381,17 @@ module Api
             MailDelivery.safe_deliver { UserMailer.job_posted_email(job).deliver_now }
           end
           return render json: job, serializer: JobSerializer, status: :ok
+        end
+
+        if admin_schedule_override
+          adjusted = reconcile_admin_schedule_funding!(
+            job,
+            previous_hourly_rate_cents: previous_hourly_rate_cents,
+            previous_hours_per_day: previous_hours_per_day,
+            previous_days: previous_days
+          )
+          return if performed? || adjusted == :halted
+          job.reload
         end
 
         Jobs::TermChangeAuditLogger.log!(job: job, actor_user: @current_user, reason: params[:change_reason])
@@ -912,6 +934,55 @@ module Api
 
       # Runs funding after a draft is saved as pending_funding/open. Returns :ok, :halted
       # (response already rendered), or nil when nothing to do.
+      # After an admin changes the work schedule on a funded job, refresh estimated
+      # labor snapshots and top-up/refund only the delta. Already-collected cash is
+      # not wiped; approved time entries remain authoritative for payouts.
+      def reconcile_admin_schedule_funding!(job, previous_hourly_rate_cents:, previous_hours_per_day:, previous_days:)
+        hours_changed = previous_hours_per_day.to_i != job.hours_per_day.to_i
+        days_changed = previous_days.to_i != job.days.to_i
+        return nil unless hours_changed || days_changed
+        return nil unless job.priced?
+
+        JobFundingAdjustmentService.apply_accepted_terms!(
+          job: job,
+          hourly_rate_cents: job.hourly_rate_cents.presence || previous_hourly_rate_cents,
+          hours_per_day: job.hours_per_day,
+          days: job.days.presence || previous_days
+        )
+        # Reuse counteroffer top-up/refund transaction types; source records the admin edit.
+        result = JobFundingAdjustmentService.reconcile!(
+          job.reload,
+          source: "admin_schedule_edit",
+          transaction_type_prefix: "counteroffer"
+        )
+        if result[:requires_action]
+          render json: {
+            job: JobSerializer.new(job.reload, scope: @current_user).as_json,
+            payment_adjustment_required: true,
+            client_secret: result[:client_secret],
+            message: result[:error] || "Additional payment is required after the schedule change."
+          }, status: :accepted
+          return :halted
+        end
+        if result[:processing]
+          render json: {
+            job: JobSerializer.new(job.reload, scope: @current_user).as_json,
+            payment_processing: true,
+            message: result[:error] || "ACH payment is processing for the updated schedule estimate."
+          }, status: :accepted
+          return :halted
+        end
+        unless result[:success]
+          render json: {
+            error: result[:error] || "Could not reconcile funding after the schedule change.",
+            job: JobSerializer.new(job.reload, scope: @current_user).as_json
+          }, status: :unprocessable_entity
+          return :halted
+        end
+
+        :ok
+      end
+
       def finalize_publish_funding!(job)
         needs_funding = job.priced? && !job.job_funding_waived?
         if needs_funding

@@ -52,6 +52,10 @@ class Job < ApplicationRecord
   # Skilled-trades schedule pattern. Nil means legacy/unset — do not infer 5/8.
   SCHEDULE_TYPES = Schedule::WorkSchedule::PRESETS.keys.freeze
 
+  # Admin schedule edits on funded jobs may recalculate paid hours from daily times.
+  # Accrued cash is reconciled afterward via JobFundingAdjustmentService.
+  attr_accessor :allow_funded_schedule_update
+
   # Not a guarantee of employment. See POTENTIAL_FULL_TIME_DISCLAIMER.
   POTENTIAL_FULL_TIME_DISCLAIMER =
     "This position may lead to a permanent role with the company. Permanent employment is not guaranteed."
@@ -422,9 +426,11 @@ class Job < ApplicationRecord
     end
 
     # When wall-clock times are provided, derive paid hours/day so funding uses
-    # scheduled paid hours rather than an assumed 8-hour day. Never rewrite paid
-    # hours after funding terms are locked — accrued obligations stay authoritative.
-    unless funded_terms_locked?
+    # scheduled paid hours rather than an assumed 8-hour day. Funded jobs keep
+    # paid hours frozen unless an admin explicitly allows a schedule update
+    # (followed by funding reconciliation).
+    can_recalc_paid_hours = !funded_terms_locked? || allow_funded_schedule_update
+    if can_recalc_paid_hours
       paid = Schedule::WorkSchedule.paid_hours_per_day(
         start_time: daily_start_time,
         end_time: daily_end_time,
@@ -436,7 +442,7 @@ class Job < ApplicationRecord
       end
     end
 
-    sync_standard_day_shifts_from_daily_times! unless funded_terms_locked?
+    sync_standard_day_shifts_from_daily_times! if can_recalc_paid_hours
     weekly = Schedule::WorkSchedule.scheduled_hours_per_week(hours_per_day, standard_work_days)
     self.scheduled_hours_per_week = weekly if has_attribute?(:scheduled_hours_per_week)
   end
