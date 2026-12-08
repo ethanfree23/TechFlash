@@ -28,6 +28,17 @@ class JobMoney
       BigDecimal(hours_per_day.to_s) * BigDecimal(days.to_s)
     end
 
+    # Weekly paid hours from the job's schedule pattern (not calendar duration).
+    def scheduled_hours_per_week(hours_per_day, work_days)
+      Schedule::WorkSchedule.scheduled_hours_per_week(hours_per_day, work_days)
+    end
+
+    # Two-week estimate from the weekly schedule pattern. Useful for funding
+    # previews on ongoing/rotating skilled-trades schedules (e.g. 4/10 → 80 hrs).
+    def two_week_funding_hours(hours_per_day, work_days)
+      Schedule::WorkSchedule.two_week_funding_hours(hours_per_day, work_days)
+    end
+
     def labor_cents(hourly_rate_cents:, hours_per_day:, days:, fallback_cents: 0)
       if hourly_rate_cents.present? && hours_per_day.present? && days.present?
         (hourly_rate_cents.to_i * hours_per_day.to_i * days.to_i)

@@ -112,6 +112,12 @@ export default function JobsScreen() {
               <Card style={styles.cardWrap}>
                 <Text style={styles.title}>{String(item.title || `Job #${item.id}`)}</Text>
                 <Text style={styles.sub}>{formatJobAddress(item)}</Text>
+                {(() => {
+                  const schedule = item.work_schedule_display as Record<string, unknown> | undefined;
+                  const badge = schedule?.badge ? String(schedule.badge) : null;
+                  if (!badge || badge === 'Custom') return null;
+                  return <Text style={styles.sub}>Schedule: {badge}</Text>;
+                })()}
                 <View style={styles.statusRow}>
                   <Text style={styles.statusLabel}>Status</Text>
                   <Text style={styles.statusValue}>{String(item.effective_status || item.status || 'unknown')}</Text>

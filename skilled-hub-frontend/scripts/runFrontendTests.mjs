@@ -37,6 +37,7 @@ const testFiles = [
   'usAddress.test.mjs',
   'licenseCredentials.test.mjs',
   'scheduleAvailability.test.mjs',
+  'workSchedule.test.mjs',
   'dateTimePicker.test.mjs',
   'appNavItems.test.mjs',
   'trustSafety.test.mjs',

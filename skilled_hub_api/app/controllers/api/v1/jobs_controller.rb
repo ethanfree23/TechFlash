@@ -276,8 +276,19 @@ module Api
           return render json: { error: status_error }, status: :unprocessable_entity
         end
         if job.funded_terms_locked?
-          locked = %w[hourly_rate_cents hours_per_day days pay_basis price_cents]
-          changed_locked = locked.select { |attr| incoming.key?(attr) && incoming[attr].to_s != job.public_send(attr).to_s }
+          # Schedule pattern fields can change paid hours/week estimates; keep them locked
+          # with pay terms so already-accrued funding obligations are not rewritten.
+          locked = %w[
+            hourly_rate_cents hours_per_day days pay_basis price_cents
+            schedule_type daily_start_time daily_end_time unpaid_break_minutes
+            scheduled_hours_per_week standard_work_days
+          ]
+          changed_locked = locked.select do |attr|
+            next false unless incoming.key?(attr)
+            next false unless job.respond_to?(attr)
+
+            incoming[attr].to_s != job.public_send(attr).to_s
+          end
           if changed_locked.any?
             return render json: {
               error: "Funded job pay terms cannot be edited directly. Use a counteroffer or unpublish the job."
@@ -834,6 +845,7 @@ module Api
                       :premium_combination_rule,
                       :overtime_enabled, :daily_overtime_threshold_hours, :weekly_overtime_threshold_hours, :overtime_multiplier,
                       :hard_deadline_at, :job_timezone,
+                      :schedule_type, :daily_start_time, :daily_end_time, :unpaid_break_minutes, :scheduled_hours_per_week,
                       :potential_full_time, :schedule_flexibility,
                       :primary_contact_user_id,
                       standard_work_days: [],

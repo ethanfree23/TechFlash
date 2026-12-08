@@ -2,9 +2,10 @@
 
 module Schedule
   class ExpectedCompletionCalculator
+    # Legacy default when a job has no unpaid_break_minutes configured.
     LUNCH_HOURS = 1
 
-    def self.call(start_at:, work_days_count:, hours_per_day:, scheduled_weekdays:, timezone:)
+    def self.call(start_at:, work_days_count:, hours_per_day:, scheduled_weekdays:, timezone:, unpaid_break_minutes: nil)
       return nil if start_at.blank?
 
       tz = timezone.to_s.presence || "UTC"
@@ -31,7 +32,13 @@ module Schedule
         local_start.min,
         0
       )
-      end_day_start + ([hours_per_day.to_i, 1].max + LUNCH_HOURS).hours
+      break_hours = if unpaid_break_minutes.nil?
+        LUNCH_HOURS
+      else
+        BigDecimal([unpaid_break_minutes.to_i, 0].max.to_s) / BigDecimal("60")
+      end
+      paid = [BigDecimal(hours_per_day.to_s), BigDecimal("1")].max
+      end_day_start + ((paid + break_hours) * 3600).to_i.seconds
     rescue ArgumentError
       nil
     end

@@ -28,6 +28,8 @@ import ScheduleConflictModal from './jobs/ScheduleConflictModal';
 import ScheduleProposalSummary from './jobs/ScheduleProposalSummary';
 import SaveJobTemplateModal from './jobs/SaveJobTemplateModal';
 import { PotentialFullTimeBadge, ScheduleConflictBadge } from './jobs/JobFlagBadges';
+import WorkScheduleBadge from './jobs/WorkScheduleBadge';
+import WorkScheduleDetails from './jobs/WorkScheduleDetails';
 import {
   hasScheduleConflict,
   isScheduleUnavailable,
@@ -1068,6 +1070,7 @@ const JobDetail = () => {
             <h1 className="text-3xl font-bold text-gray-900 leading-tight">{job.title}</h1>
             {(job.potential_full_time || technicianScheduleConflict) && (
               <div className="mt-2 flex flex-wrap gap-1">
+                <WorkScheduleBadge job={job} />
                 {job.potential_full_time && <PotentialFullTimeBadge />}
                 {technicianScheduleConflict && <ScheduleConflictBadge />}
               </div>
@@ -1150,8 +1153,12 @@ const JobDetail = () => {
           </div>
         )}
 
-        <div className="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="text-sm font-semibold text-slate-800 mb-2">Schedule and compensation</h2>
+        <div className="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-semibold text-slate-800">Schedule and compensation</h2>
+            <WorkScheduleBadge job={job} />
+          </div>
+          <WorkScheduleDetails job={job} />
           <p className="text-sm text-slate-700"><span className="font-medium">Standard working days:</span> {workingDaysText}</p>
           <p className="text-sm text-slate-700"><span className="font-medium">Weekend work:</span> {weekendPolicyText}</p>
           <p className="text-sm text-slate-700"><span className="font-medium">Overtime:</span> {overtimePolicyText}</p>

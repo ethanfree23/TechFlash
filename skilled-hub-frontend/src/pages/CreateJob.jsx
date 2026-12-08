@@ -9,6 +9,7 @@ import JobTemplatePanel from '../components/jobs/JobTemplatePanel';
 import JobCompanyContactsPicker, { employeeDisplayName } from '../components/jobs/JobCompanyContactsPicker';
 import PotentialFullTimeToggle from '../components/jobs/PotentialFullTimeToggle';
 import ScheduleFlexibilityField from '../components/jobs/ScheduleFlexibilityField';
+import WorkScheduleFields from '../components/jobs/WorkScheduleFields';
 import { EXPERIENCE_YEAR_OPTIONS } from '../constants/experienceSelect';
 import { TRADE_OPTIONS } from '../constants/trades';
 import { isTechnicianClass, technicianClassSelectOptions, technicianClassLabel, technicianClassSlug } from '../constants/technicianClass';
@@ -17,13 +18,18 @@ import { companyChargeFromJobAmount, formatPlatformFeePercent, parseLoadedCommis
 import { confirmStripeCardPayment } from '../utils/confirmStripePayment';
 import { trackCompanyJobPosted } from '../utils/metaPixel';
 import {
-  WEEKDAY_OPTIONS,
   WEEKEND_WORK_OPTIONS,
   DAY_WORK_POLICY_OPTIONS,
   DEFAULT_STANDARD_WORK_DAYS,
+  SCHEDULE_TYPE_PRESETS,
+  applyScheduleTypePreset,
   buildScheduleSummary,
   computeExpectedCompletion,
+  paidHoursPerDay,
+  scheduledHoursPerWeek,
 } from '../utils/workSchedule';
+
+const DEFAULT_SCHEDULE = applyScheduleTypePreset('five_eight');
 
 const toDatetimeLocal = (d) => {
   if (!d) return '';
@@ -119,7 +125,7 @@ const CreateJob = () => {
   const [zipCode, setZipCode] = useState("");
   const [country, setCountry] = useState("United States");
   const [hourlyRate, setHourlyRate] = useState("");
-  const [hoursPerDay, setHoursPerDay] = useState("8");
+  const [hoursPerDay, setHoursPerDay] = useState(DEFAULT_SCHEDULE.hoursPerDay);
   const [days, setDays] = useState("");
   const [payBasis, setPayBasis] = useState("actual_hours_worked");
   const [status, setStatus] = useState("open");
@@ -133,12 +139,16 @@ const CreateJob = () => {
   const [rollingStartWeekdayTime, setRollingStartWeekdayTime] = useState('08:00');
   const [scheduledStartAt, setScheduledStartAt] = useState(toDatetimeLocal(defaultStart));
   const [scheduledEndAt, setScheduledEndAt] = useState(
-    computeEndFromPricing(toDatetimeLocal(defaultStart), 1, 8)
+    computeEndFromPricing(toDatetimeLocal(defaultStart), 1, DEFAULT_SCHEDULE.hoursPerDay)
   );
   const [hardDeadlineAt, setHardDeadlineAt] = useState('');
   const [jobTimezone, setJobTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
-  const [standardWorkDays, setStandardWorkDays] = useState(DEFAULT_STANDARD_WORK_DAYS);
-  const [standardDayShifts, setStandardDayShifts] = useState({});
+  const [scheduleType, setScheduleType] = useState(DEFAULT_SCHEDULE.scheduleType);
+  const [dailyStartTime, setDailyStartTime] = useState(DEFAULT_SCHEDULE.dailyStartTime);
+  const [dailyEndTime, setDailyEndTime] = useState(DEFAULT_SCHEDULE.dailyEndTime);
+  const [unpaidBreakMinutes, setUnpaidBreakMinutes] = useState(DEFAULT_SCHEDULE.unpaidBreakMinutes);
+  const [standardWorkDays, setStandardWorkDays] = useState(DEFAULT_SCHEDULE.standardWorkDays);
+  const [standardDayShifts, setStandardDayShifts] = useState(DEFAULT_SCHEDULE.standardDayShifts);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [weekendWorkPolicy, setWeekendWorkPolicy] = useState('prohibited');
   const [saturdayWorkPolicy, setSaturdayWorkPolicy] = useState('unavailable');
@@ -210,7 +220,7 @@ const CreateJob = () => {
     setHourlyRate(
       job.hourly_rate_cents != null ? String((job.hourly_rate_cents / 100).toFixed(2)) : ''
     );
-    setHoursPerDay(String(job.hours_per_day ?? '8'));
+    setHoursPerDay(String(job.hours_per_day ?? DEFAULT_SCHEDULE.hoursPerDay));
     setDays(job.days != null ? String(job.days) : '');
     setPayBasis(job.pay_basis === 'guaranteed_job_pay' ? 'guaranteed_job_pay' : 'actual_hours_worked');
     setStatus('open');
@@ -238,6 +248,13 @@ const CreateJob = () => {
       setRollingStartWeekdayTime(String(job.rolling_start_weekday_time));
     }
     setWeekendWorkPolicy(String(job.weekend_work_policy || 'prohibited'));
+    const nextScheduleType = SCHEDULE_TYPE_PRESETS[job.schedule_type] ? job.schedule_type : (job.schedule_type ? 'custom' : 'five_eight');
+    setScheduleType(nextScheduleType);
+    setDailyStartTime(job.daily_start_time || DEFAULT_SCHEDULE.dailyStartTime);
+    setDailyEndTime(job.daily_end_time || DEFAULT_SCHEDULE.dailyEndTime);
+    setUnpaidBreakMinutes(
+      job.unpaid_break_minutes != null ? String(job.unpaid_break_minutes) : DEFAULT_SCHEDULE.unpaidBreakMinutes
+    );
     setStandardWorkDays(Array.isArray(job.standard_work_days) && job.standard_work_days.length ? job.standard_work_days : DEFAULT_STANDARD_WORK_DAYS);
     setStandardDayShifts(job.standard_day_shifts || {});
     setSaturdayWorkPolicy(String(job.saturday_work_policy || 'unavailable'));
@@ -331,7 +348,7 @@ const CreateJob = () => {
       setZipCode(String(draft.zipCode || ''));
       setCountry(String(draft.country || 'United States'));
       setHourlyRate(String(draft.hourlyRate || ''));
-      setHoursPerDay(String(draft.hoursPerDay || '8'));
+      setHoursPerDay(String(draft.hoursPerDay || DEFAULT_SCHEDULE.hoursPerDay));
       setDays(String(draft.days || ''));
       setPayBasis(draft.payBasis === 'guaranteed_job_pay' ? 'guaranteed_job_pay' : 'actual_hours_worked');
       setStatus(String(draft.status || 'open'));
@@ -342,8 +359,12 @@ const CreateJob = () => {
       setMinimumVerifiedReferences(String(draft.minimumVerifiedReferences ?? '0'));
       setStartMode(String(draft.startMode || 'hard_start'));
       setWeekendWorkPolicy(String(draft.weekendWorkPolicy || 'prohibited'));
-      setStandardWorkDays(Array.isArray(draft.standardWorkDays) && draft.standardWorkDays.length ? draft.standardWorkDays : DEFAULT_STANDARD_WORK_DAYS);
-      setStandardDayShifts(draft.standardDayShifts || {});
+      setScheduleType(SCHEDULE_TYPE_PRESETS[draft.scheduleType] ? draft.scheduleType : DEFAULT_SCHEDULE.scheduleType);
+      setDailyStartTime(String(draft.dailyStartTime || DEFAULT_SCHEDULE.dailyStartTime));
+      setDailyEndTime(String(draft.dailyEndTime || DEFAULT_SCHEDULE.dailyEndTime));
+      setUnpaidBreakMinutes(String(draft.unpaidBreakMinutes ?? DEFAULT_SCHEDULE.unpaidBreakMinutes));
+      setStandardWorkDays(Array.isArray(draft.standardWorkDays) && draft.standardWorkDays.length ? draft.standardWorkDays : DEFAULT_SCHEDULE.standardWorkDays);
+      setStandardDayShifts(draft.standardDayShifts || DEFAULT_SCHEDULE.standardDayShifts);
       setSaturdayWorkPolicy(String(draft.saturdayWorkPolicy || 'unavailable'));
       setSundayWorkPolicy(String(draft.sundayWorkPolicy || 'unavailable'));
       setSaturdayMultiplier(String(draft.saturdayMultiplier || '1.5'));
@@ -396,6 +417,10 @@ const CreateJob = () => {
           minimumVerifiedReferences,
           startMode,
           weekendWorkPolicy,
+          scheduleType,
+          dailyStartTime,
+          dailyEndTime,
+          unpaidBreakMinutes,
           standardWorkDays,
           standardDayShifts,
           saturdayWorkPolicy,
@@ -445,6 +470,10 @@ const CreateJob = () => {
     minimumVerifiedReferences,
     startMode,
     weekendWorkPolicy,
+    scheduleType,
+    dailyStartTime,
+    dailyEndTime,
+    unpaidBreakMinutes,
     standardWorkDays,
     standardDayShifts,
     saturdayWorkPolicy,
@@ -575,7 +604,7 @@ const CreateJob = () => {
     };
   }, [companyQuery, isAdmin, companySelectionLocked]);
 
-  // Auto-compute end date/time from start + days + hours per day (+ 1 hr lunch)
+  // Auto-compute end date/time from start + days + paid hours + unpaid break
   useEffect(() => {
     if (startMode === 'rolling_start') return;
     const computedIso = computeExpectedCompletion({
@@ -583,11 +612,25 @@ const CreateJob = () => {
       workDaysCount: days,
       hoursPerDay,
       standardWorkDays,
+      unpaidBreakMinutes,
     });
     if (computedIso) {
       setScheduledEndAt(toDatetimeLocal(computedIso));
     }
-  }, [scheduledStartAt, days, hoursPerDay, startMode, standardWorkDays]);
+  }, [scheduledStartAt, days, hoursPerDay, startMode, standardWorkDays, unpaidBreakMinutes]);
+
+  const applyWorkSchedulePatch = (patch) => {
+    if (patch.scheduleType !== undefined) setScheduleType(patch.scheduleType);
+    if (patch.standardWorkDays !== undefined) setStandardWorkDays(patch.standardWorkDays);
+    if (patch.hoursPerDay !== undefined) setHoursPerDay(String(patch.hoursPerDay));
+    if (patch.dailyStartTime !== undefined) setDailyStartTime(patch.dailyStartTime);
+    if (patch.dailyEndTime !== undefined) setDailyEndTime(patch.dailyEndTime);
+    if (patch.unpaidBreakMinutes !== undefined) setUnpaidBreakMinutes(String(patch.unpaidBreakMinutes));
+    if (patch.standardDayShifts !== undefined) setStandardDayShifts(patch.standardDayShifts);
+    if (patch.weekendWorkPolicy !== undefined) setWeekendWorkPolicy(patch.weekendWorkPolicy);
+    if (patch.saturdayWorkPolicy !== undefined) setSaturdayWorkPolicy(patch.saturdayWorkPolicy);
+    if (patch.sundayWorkPolicy !== undefined) setSundayWorkPolicy(patch.sundayWorkPolicy);
+  };
 
   const hr = parseFloat(hourlyRate) || 0;
   const hpd = parseInt(hoursPerDay, 10) || 8;
@@ -647,6 +690,13 @@ const CreateJob = () => {
         : null,
       standard_work_days: standardWorkDays,
       standard_day_shifts: standardDayShifts,
+      schedule_type: scheduleType || null,
+      daily_start_time: dailyStartTime || null,
+      daily_end_time: dailyEndTime || null,
+      unpaid_break_minutes: unpaidBreakMinutes === '' || unpaidBreakMinutes == null
+        ? null
+        : Math.max(0, parseInt(unpaidBreakMinutes, 10) || 0),
+      scheduled_hours_per_week: scheduledHoursPerWeek(hpd, standardWorkDays),
       weekend_work_policy: weekendWorkPolicy,
       saturday_work_policy: saturdayWorkPolicy,
       sunday_work_policy: sundayWorkPolicy,
@@ -665,7 +715,7 @@ const CreateJob = () => {
       state,
       zip_code: zipCode,
       country,
-      schedule_start_time: startTime,
+      schedule_start_time: dailyStartTime || startTime,
       schedule_working_day_span: d > 0 ? d : null,
       primary_contact_user_id: primaryContactUserId || null,
       additional_contact_user_ids: (additionalContactUserIds || [])
@@ -678,7 +728,7 @@ const CreateJob = () => {
     minimumVerifiedReferences, hr, hpd, d, payBasis,
     potentialFullTime, scheduleFlexibility, startMode, rollingStartRuleType,
     rollingStartDaysAfterAcceptance, rollingStartWeekday, rollingStartWeekdayTime,
-    standardWorkDays, standardDayShifts,
+    standardWorkDays, standardDayShifts, scheduleType, dailyStartTime, dailyEndTime, unpaidBreakMinutes,
     weekendWorkPolicy, saturdayWorkPolicy, sundayWorkPolicy, saturdayMultiplier,
     sundayMultiplier, weekendRequiresCompanyApproval, weekendRequiresTechnicianAcceptance,
     premiumCombinationRule, overtimeEnabled, dailyOvertimeThresholdHours,
@@ -736,6 +786,13 @@ const CreateJob = () => {
       weekend_work_policy: weekendWorkPolicy,
       standard_work_days: standardWorkDays,
       standard_day_shifts: standardDayShifts,
+      schedule_type: scheduleType || null,
+      daily_start_time: dailyStartTime || null,
+      daily_end_time: dailyEndTime || null,
+      unpaid_break_minutes: unpaidBreakMinutes === '' || unpaidBreakMinutes == null
+        ? null
+        : Math.max(0, parseInt(unpaidBreakMinutes, 10) || 0),
+      scheduled_hours_per_week: scheduledHoursPerWeek(hpd, standardWorkDays),
       saturday_work_policy: saturdayWorkPolicy,
       sunday_work_policy: sundayWorkPolicy,
       saturday_multiplier: saturdayWorkPolicy === 'premium_rate' ? Number(saturdayMultiplier) : null,
@@ -1333,7 +1390,7 @@ const CreateJob = () => {
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-1.5">Hours per day</label>
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">Hours per day (paid)</label>
               <input
                 type="number"
                 min="1"
@@ -1341,8 +1398,13 @@ const CreateJob = () => {
                 className={fieldClass}
                 value={hoursPerDay}
                 onChange={e => setHoursPerDay(e.target.value)}
+                readOnly={Boolean(dailyStartTime && dailyEndTime)}
               />
-              <p className="text-xs text-slate-500 mt-0.5">Default: 8</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {dailyStartTime && dailyEndTime
+                  ? 'Calculated from Work schedule start, end, and unpaid break.'
+                  : 'Default follows the selected work schedule.'}
+              </p>
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-800 mb-1.5">Number of days</label>
@@ -1477,43 +1539,19 @@ const CreateJob = () => {
           </div>
         </div>
         <div className={sectionCardClass}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h3 className="font-semibold text-slate-900">Work schedule</h3>
-              <p className="text-xs text-slate-500">Set standard days and optional per-day start/end times.</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCalendarOpen(true)}
-              className="rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
-            >
-              Open calendar
-            </button>
-          </div>
-          <div>
-            <label className={labelClass}>Standard working days</label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {WEEKDAY_OPTIONS.map((opt) => {
-                const selected = standardWorkDays.includes(opt.value);
-                return (
-                  <label key={opt.value} className={`rounded border px-2 py-1 text-sm ${selected ? 'border-blue-400 bg-blue-50' : 'border-slate-200 bg-white'}`}>
-                    <input
-                      type="checkbox"
-                      className="mr-2"
-                      checked={selected}
-                      onChange={(e) => {
-                        setStandardWorkDays((prev) => e.target.checked
-                          ? [...prev, opt.value].sort((a, b) => a - b)
-                          : prev.filter((d) => d !== opt.value));
-                      }}
-                    />
-                    {opt.label}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <WorkScheduleFields
+            scheduleType={scheduleType}
+            standardWorkDays={standardWorkDays}
+            dailyStartTime={dailyStartTime}
+            dailyEndTime={dailyEndTime}
+            unpaidBreakMinutes={unpaidBreakMinutes}
+            hoursPerDay={hoursPerDay}
+            labelClass={labelClass}
+            fieldClass={fieldClass}
+            onChange={applyWorkSchedulePatch}
+            onOpenCalendar={() => setCalendarOpen(true)}
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
             <div>
               <label className={labelClass}>Hard deadline</label>
               <DateTimeInput
@@ -1653,8 +1691,24 @@ const CreateJob = () => {
         selectedDays={standardWorkDays}
         shiftsByDay={standardDayShifts}
         onApply={({ selectedDays, shiftsByDay }) => {
-          setStandardWorkDays(selectedDays);
-          setStandardDayShifts(shiftsByDay);
+          const firstDay = selectedDays?.[0];
+          const sample = firstDay != null ? shiftsByDay?.[String(firstDay)] : null;
+          const nextStart = sample?.start_time || dailyStartTime;
+          const nextEnd = sample?.end_time || dailyEndTime;
+          const paid = paidHoursPerDay({
+            startTime: nextStart,
+            endTime: nextEnd,
+            unpaidBreakMinutes,
+          });
+          applyWorkSchedulePatch({
+            scheduleType: 'custom',
+            standardWorkDays: selectedDays,
+            standardDayShifts: shiftsByDay,
+            dailyStartTime: nextStart,
+            dailyEndTime: nextEnd,
+            unpaidBreakMinutes,
+            hoursPerDay: paid != null ? String(Math.round(paid)) : hoursPerDay,
+          });
           setCalendarOpen(false);
         }}
       />

@@ -36,6 +36,11 @@ class JobTemplate < ApplicationRecord
     standard_work_days
     standard_day_shifts
     weekend_day_shifts
+    schedule_type
+    daily_start_time
+    daily_end_time
+    unpaid_break_minutes
+    scheduled_hours_per_week
     weekend_work_policy
     saturday_work_policy
     sunday_work_policy

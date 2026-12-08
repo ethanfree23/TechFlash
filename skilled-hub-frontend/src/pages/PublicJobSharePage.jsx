@@ -4,6 +4,8 @@ import { jobsAPI } from '../api/api';
 import { formatExperienceLong } from '../constants/experienceSelect';
 import { technicianClassLabel } from '../constants/technicianClass';
 import { FormattedJobDescription } from '../utils/formattedJobText';
+import WorkScheduleBadge from '../components/jobs/WorkScheduleBadge';
+import WorkScheduleDetails from '../components/jobs/WorkScheduleDetails';
 
 const STATUS_LABELS = {
   open: 'Open',
@@ -113,7 +115,12 @@ export default function PublicJobSharePage() {
           <article className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
             <div className="px-6 py-6 border-b border-gray-100">
               <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
-                <h1 className="text-2xl font-bold text-gray-900">{preview.title}</h1>
+                <div className="min-w-0">
+                  <h1 className="text-2xl font-bold text-gray-900">{preview.title}</h1>
+                  <div className="mt-2">
+                    <WorkScheduleBadge job={preview} />
+                  </div>
+                </div>
                 <span className="inline-flex px-3 py-1 rounded-full text-sm font-medium bg-blue-50 text-blue-800 capitalize">
                   {STATUS_LABELS[preview.status] || preview.status || '—'}
                 </span>
@@ -137,6 +144,8 @@ export default function PublicJobSharePage() {
                   <FormattedJobDescription text={preview.description} />
                 </section>
               )}
+
+              <WorkScheduleDetails job={preview} />
 
               <section className="grid sm:grid-cols-2 gap-4 text-sm">
                 {preview.skill_class && (

@@ -44,11 +44,25 @@ module Schedule
     end
 
     def self.default_for(job)
+      if job.respond_to?(:daily_start_time) && job.respond_to?(:daily_end_time)
+        start_configured = Schedule::WorkSchedule.parse_minutes(job.daily_start_time)
+        end_configured = Schedule::WorkSchedule.parse_minutes(job.daily_end_time)
+        if start_configured && end_configured
+          end_configured += MINUTES_PER_DAY if end_configured <= start_configured
+          return Window.new(start_minute: start_configured, end_minute: end_configured)
+        end
+      end
+
       start_minute = default_start_minute(job)
       Window.new(start_minute: start_minute, end_minute: start_minute + default_duration_minutes(job))
     end
 
     def self.default_start_minute(job)
+      if job.respond_to?(:daily_start_time)
+        configured = Schedule::WorkSchedule.parse_minutes(job.daily_start_time)
+        return configured if configured
+      end
+
       anchor = job.scheduled_start_at
       return DEFAULT_START_MINUTE if anchor.blank?
 
@@ -57,7 +71,13 @@ module Schedule
     end
 
     def self.default_duration_minutes(job)
-      ([job.hours_per_day.to_i, 1].max + LUNCH_HOURS) * 60
+      break_hours = if job.respond_to?(:unpaid_break_minutes) && !job.unpaid_break_minutes.nil?
+        BigDecimal(job.unpaid_break_minutes.to_i.to_s) / BigDecimal("60")
+      else
+        BigDecimal(LUNCH_HOURS.to_s)
+      end
+      paid = [BigDecimal(job.hours_per_day.to_s), BigDecimal("1")].max
+      ((paid + break_hours) * 60).round.to_i
     end
 
     def self.parse_minute(raw)

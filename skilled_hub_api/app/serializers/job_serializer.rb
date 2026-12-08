@@ -14,6 +14,8 @@ class JobSerializer < ActiveModel::Serializer
              :saturday_multiplier, :sunday_multiplier, :weekend_requires_company_approval, :weekend_requires_technician_acceptance,
              :premium_combination_rule, :overtime_enabled, :daily_overtime_threshold_hours, :weekly_overtime_threshold_hours,
              :overtime_multiplier, :hard_deadline_at, :job_timezone, :standard_day_shifts, :weekend_day_shifts,
+             :schedule_type, :daily_start_time, :daily_end_time, :unpaid_break_minutes, :scheduled_hours_per_week,
+             :work_schedule_display, :two_week_funding_hours,
              :potential_full_time, :potential_full_time_details, :potential_full_time_disclaimer,
              :schedule_flexibility, :technicians_needed,
              :primary_contact_user_id, :additional_contact_user_ids,
@@ -217,8 +219,60 @@ class JobSerializer < ActiveModel::Serializer
     nil
   end
 
+  def schedule_type
+    return nil unless object.has_attribute?(:schedule_type)
+
+    object.schedule_type
+  end
+
+  def daily_start_time
+    return nil unless object.has_attribute?(:daily_start_time)
+
+    object.daily_start_time
+  end
+
+  def daily_end_time
+    return nil unless object.has_attribute?(:daily_end_time)
+
+    object.daily_end_time
+  end
+
+  def unpaid_break_minutes
+    return nil unless object.has_attribute?(:unpaid_break_minutes)
+
+    object.unpaid_break_minutes
+  end
+
+  def scheduled_hours_per_week
+    return nil unless object.has_attribute?(:scheduled_hours_per_week)
+
+    object.scheduled_hours_per_week
+  end
+
+  def work_schedule_display
+    object.work_schedule_display
+  end
+
+  def two_week_funding_hours
+    return nil unless object.has_attribute?(:hours_per_day)
+
+    object.two_week_funding_hours
+  end
+
   def schedule_and_pay_summary
-    standard_days = weekday_labels(object.standard_work_days)
+    compact = Schedule::WorkSchedule.compact_summary(object) if object.has_attribute?(:schedule_type)
+    badge = Schedule::WorkSchedule.badge_for(object.schedule_type) if object.has_attribute?(:schedule_type)
+    short = Schedule::WorkSchedule.short_label_for(object.schedule_type) if object.has_attribute?(:schedule_type)
+
+    schedule_lead =
+      if badge.present? && badge != "Custom"
+        "Work schedule: #{badge} (#{short}). #{compact}."
+      elsif compact.present?
+        "#{compact}."
+      else
+        "Work is expected on #{weekday_labels(object.standard_work_days)}."
+      end
+
     weekend_line =
       case object.weekend_work_policy
       when "prohibited"
@@ -237,7 +291,7 @@ class JobSerializer < ActiveModel::Serializer
         "Overtime is not enabled for this job."
       end
 
-    "Work is expected on #{standard_days}. #{weekend_line} #{overtime_line}"
+    "#{schedule_lead} #{weekend_line} #{overtime_line}"
   end
 
   def address

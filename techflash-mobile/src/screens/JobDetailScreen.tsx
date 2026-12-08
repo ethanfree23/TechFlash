@@ -234,6 +234,47 @@ export default function JobDetailScreen() {
           <Text style={styles.metaLabel}>Start mode</Text>
           <Text style={styles.metaValue}>{String(job.start_mode || 'hard_start')}</Text>
         </View>
+        {(() => {
+          const schedule = job.work_schedule_display as Record<string, unknown> | undefined;
+          if (!schedule) return null;
+          const badge = schedule.badge ? String(schedule.badge) : null;
+          const days = schedule.work_days_label ? String(schedule.work_days_label) : null;
+          const hours = schedule.hours_label ? String(schedule.hours_label) : null;
+          const weekly = schedule.scheduled_hours_per_week != null ? String(schedule.scheduled_hours_per_week) : null;
+          if (!badge && !days && !hours && !weekly) return null;
+          return (
+            <>
+              <Text style={[styles.section, { marginTop: 12 }]}>Work schedule</Text>
+              {badge ? (
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabel}>Type</Text>
+                  <Text style={styles.metaValue}>
+                    {badge}
+                    {schedule.short_label ? ` (${String(schedule.short_label)})` : ''}
+                  </Text>
+                </View>
+              ) : null}
+              {days ? (
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabel}>Days</Text>
+                  <Text style={styles.metaValue}>{days}</Text>
+                </View>
+              ) : null}
+              {hours ? (
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabel}>Hours</Text>
+                  <Text style={styles.metaValue}>{hours}</Text>
+                </View>
+              ) : null}
+              {weekly ? (
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabel}>Weekly paid</Text>
+                  <Text style={styles.metaValue}>{weekly}</Text>
+                </View>
+              ) : null}
+            </>
+          );
+        })()}
         <Text style={[styles.section, { marginTop: 12 }]}>Job Description</Text>
         <Text style={styles.sub}>{String(job.description || '')}</Text>
         <View style={styles.metaRow}>
