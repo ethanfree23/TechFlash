@@ -177,10 +177,8 @@ module Api
       def restrict_to_company_directory(scope)
         return scope unless @current_user.company?
 
-        company_profile = @current_user.company_profile
-        scope = scope.where(user_id: TechnicianDirectoryEligibility.active_user_ids)
-        visible_ids = TechnicianDirectoryEligibility.visible_profile_ids(scope.to_a, company_profile: company_profile)
-        TechnicianProfile.where(id: visible_ids).includes(:user, technician_assessment_results: %i[assessment assessment_version])
+        TechnicianDirectoryEligibility.apply(scope, company_profile: @current_user.company_profile)
+          .includes(:user, technician_assessment_results: %i[assessment assessment_version])
       end
 
       def filter_by_query(scope)

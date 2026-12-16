@@ -584,6 +584,17 @@ module Api
         assert_equal [auto.id], JSON.parse(response.body).map { |row| row["id"] }
       end
 
+      test "company directory composes with search filters" do
+        company_user = create_directory_company!(service_trades: ["Electrician"])
+        match = create_directory_technician!("search-match", trade_type: "Electrician")
+        create_directory_technician!("other", trade_type: "Electrician")
+
+        get "/api/v1/technicians", params: { q: "search-match" }, headers: auth_header_for(company_user)
+
+        assert_response :ok
+        assert_equal [match.id], JSON.parse(response.body).map { |row| row["id"] }
+      end
+
       test "admin directory is not restricted by trade or verification" do
         admin = User.create!(
           email: "admin-directory@example.com", password: "password123", password_confirmation: "password123",

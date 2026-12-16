@@ -179,7 +179,7 @@ module Assessments
 
     test "scoring, category scoring and score bands work on a production sitting" do
       assessment = import_published!("hvac_knowledge.json")
-      _user, profile = create_technician!(trade_type: "HVAC Technician")
+      _user, profile = create_technician!(directory_ready: true, trade_type: "HVAC Technician")
 
       started = StartAttempt.call(technician_profile: profile, assessment: assessment)
       assert started.success?, started.error_message
@@ -218,7 +218,7 @@ module Assessments
 
     test "a 14-day retake wait is enforced and then elapses" do
       assessment = import_published!("plumbing_knowledge.json")
-      user, profile = create_technician!(trade_type: "Plumber")
+      user, profile = create_technician!(directory_ready: true, trade_type: "Plumber")
 
       first = complete_attempt!(technician_profile: profile, assessment: assessment, correct_count: 10)
       assert_equal 25, first.score
@@ -245,7 +245,7 @@ module Assessments
 
     test "technician and company APIs hide answer keys for a production bank" do
       assessment = import_published!("electrical_knowledge.json")
-      tech_user, profile = create_technician!(trade_type: "Electrician")
+      tech_user, profile = create_technician!(directory_ready: true, trade_type: "Electrician")
       company_user, = create_company!
 
       post "/api/v1/assessments/electrical_knowledge/attempts", headers: auth_header_for(tech_user)

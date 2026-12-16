@@ -75,7 +75,7 @@ module AssessmentTestHelper
     question
   end
 
-  def create_technician!(email: nil, trade_type: "HVAC Technician", directory_ready: true)
+  def create_technician!(email: nil, trade_type: "HVAC Technician", directory_ready: false)
     user = User.create!(
       email: email || "assessment-tech-#{SecureRandom.hex(6)}@example.com",
       password: "password123",
