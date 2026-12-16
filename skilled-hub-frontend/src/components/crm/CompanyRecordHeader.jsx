@@ -13,11 +13,152 @@ import {
   FaChevronDown,
 } from 'react-icons/fa';
 import { CrmStatusBadge, CompanyTypeBadges } from './CrmBadges';
+import { CRM_STATUSES } from '../../utils/crmConstants';
 import { getPrimaryContactPreview, isLinkedToPlatformAccount, formatCrmDateTime, formatWebsiteLabel } from '../../utils/crmDisplayAdapter';
 
 function formatAddressSnippet(form) {
   const parts = [form?.street_address, form?.city, form?.state, form?.zip].map((v) => String(v || '').trim()).filter(Boolean);
   return parts.join(', ') || '';
+}
+
+function HeaderStatusSelect({ status, onCommit, saving = false }) {
+  const current = String(status || 'lead').toLowerCase();
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(current);
+  const wrapRef = useRef(null);
+  const listRef = useRef(null);
+  const draftRef = useRef(draft);
+  const currentRef = useRef(current);
+  const onCommitRef = useRef(onCommit);
+  const committingRef = useRef(false);
+
+  draftRef.current = draft;
+  currentRef.current = current;
+  onCommitRef.current = onCommit;
+
+  useEffect(() => {
+    if (!open) setDraft(current);
+  }, [current, open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const id = window.requestAnimationFrame(() => {
+      listRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [open]);
+
+  const commitAndClose = async (nextStatus) => {
+    if (committingRef.current) return;
+    const next = String(nextStatus || draftRef.current || 'lead').toLowerCase();
+    const prev = currentRef.current || 'lead';
+    setOpen(false);
+    if (next === prev) return;
+    committingRef.current = true;
+    setDraft(next);
+    draftRef.current = next;
+    try {
+      await onCommitRef.current?.(next);
+    } finally {
+      committingRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDoc = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        void commitAndClose(draftRef.current);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        draftRef.current = currentRef.current;
+        setDraft(currentRef.current);
+        setOpen(false);
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        void commitAndClose(draftRef.current);
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const idx = CRM_STATUSES.indexOf(draftRef.current);
+        const delta = e.key === 'ArrowDown' ? 1 : -1;
+        const nextIdx = Math.max(0, Math.min(CRM_STATUSES.length - 1, (idx < 0 ? 0 : idx) + delta));
+        const next = CRM_STATUSES[nextIdx];
+        draftRef.current = next;
+        setDraft(next);
+      }
+    };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapRef} className="relative inline-flex">
+      <button
+        type="button"
+        onClick={() => {
+          if (open) {
+            void commitAndClose(draftRef.current);
+            return;
+          }
+          setOpen(true);
+        }}
+        disabled={saving}
+        className="rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-tf-blue/40 disabled:opacity-50"
+        aria-label="Change company status"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title="Change status"
+      >
+        <CrmStatusBadge status={open ? draft : current} />
+      </button>
+      {open ? (
+        <ul
+          ref={listRef}
+          role="listbox"
+          tabIndex={-1}
+          aria-label="Company status"
+          className="absolute left-0 top-full z-50 mt-1 max-h-64 min-w-[9.5rem] overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg focus:outline-none"
+        >
+          {CRM_STATUSES.map((s) => {
+            const selected = s === draft;
+            return (
+              <li key={s} role="option" aria-selected={selected}>
+                <button
+                  type="button"
+                  className={`block w-full px-3 py-1.5 text-left text-xs font-medium capitalize hover:bg-slate-50 ${
+                    selected ? 'bg-slate-100 text-slate-900' : 'text-slate-800'
+                  }`}
+                  onMouseDown={(e) => {
+                    // Prevent the document outside-handler from committing before this option applies.
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  onClick={() => {
+                    draftRef.current = s;
+                    setDraft(s);
+                    void commitAndClose(s);
+                  }}
+                >
+                  {s}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
 }
 
 export default function CompanyRecordHeader({
@@ -35,6 +176,8 @@ export default function CompanyRecordHeader({
   onLinkAccount,
   onOpenGmail,
   onSendEmail,
+  onStatusCommit,
+  statusSaving = false,
   embedded = false,
 }) {
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
@@ -81,7 +224,11 @@ export default function CompanyRecordHeader({
           <div className="w-full min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl font-bold text-slate-900 break-words min-w-0">{name}</h2>
-              <CrmStatusBadge status={form?.status} />
+              {typeof onStatusCommit === 'function' ? (
+                <HeaderStatusSelect status={form?.status} onCommit={onStatusCommit} saving={statusSaving} />
+              ) : (
+                <CrmStatusBadge status={form?.status} />
+              )}
               <CompanyTypeBadges types={form?.company_types} />
               {linked ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
