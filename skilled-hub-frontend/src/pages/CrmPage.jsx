@@ -1137,39 +1137,40 @@ const CrmPage = ({ user, onLogout, onUserUpdate }) => {
     });
   };
 
-  const saveRecord = async () => {
-    const base = normalizeContacts(form.contacts, {
-      name: form.contact_name || '',
-      email: form.email || '',
-      phone: form.phone || '',
+  const saveRecord = async (overrides = {}) => {
+    const current = { ...form, ...overrides };
+    const base = normalizeContacts(current.contacts, {
+      name: current.contact_name || '',
+      email: current.email || '',
+      phone: current.phone || '',
       job_title: '',
       extension: '',
     });
-    const normalizedContacts = base.map((c) => resolveContactRowForPayload(c, form));
+    const normalizedContacts = base.map((c) => resolveContactRowForPayload(c, current));
     const primaryContact =
       normalizedContacts.find((row) => row.is_primary === true) || normalizedContacts[0] || {};
     const payload = {
-      name: form.name?.trim(),
-      contact_name: clearableString(primaryContact.name || form.contact_name),
-      email: clearableString(primaryContact.email || form.email),
-      phone: clearablePhone(primaryContact.phone || form.phone, formatPhoneInput),
-      company_email: clearableString(form.company_email),
-      company_phone: clearablePhone(form.company_phone, formatPhoneInput),
-      bio: clearableString(form.bio),
+      name: current.name?.trim(),
+      contact_name: clearableString(primaryContact.name || current.contact_name),
+      email: clearableString(primaryContact.email || current.email),
+      phone: clearablePhone(primaryContact.phone || current.phone, formatPhoneInput),
+      company_email: clearableString(current.company_email),
+      company_phone: clearablePhone(current.company_phone, formatPhoneInput),
+      bio: clearableString(current.bio),
       contacts: normalizedContacts,
-      website: clearableString(form.website),
-      street_address: clearableString(form.street_address),
-      city: clearableString(form.city),
-      state: clearableString(form.state),
-      zip: clearableString(form.zip),
-      instagram_url: clearableString(form.instagram_url),
-      facebook_url: clearableString(form.facebook_url),
-      linkedin_url: clearableString(form.linkedin_url),
-      company_types: form.company_types || [],
-      status: form.status || 'lead',
-      notes: clearableString(form.notes),
-      linked_user_id: form.linked_user_id ?? null,
-      linked_company_profile_id: form.linked_company_profile_id ?? null,
+      website: clearableString(current.website),
+      street_address: clearableString(current.street_address),
+      city: clearableString(current.city),
+      state: clearableString(current.state),
+      zip: clearableString(current.zip),
+      instagram_url: clearableString(current.instagram_url),
+      facebook_url: clearableString(current.facebook_url),
+      linkedin_url: clearableString(current.linkedin_url),
+      company_types: current.company_types || [],
+      status: current.status || 'lead',
+      notes: clearableString(current.notes),
+      linked_user_id: current.linked_user_id ?? null,
+      linked_company_profile_id: current.linked_company_profile_id ?? null,
     };
     if (!payload.name) {
       setAlertModal({
@@ -1180,13 +1181,13 @@ const CrmPage = ({ user, onLogout, onUserUpdate }) => {
       });
       return;
     }
-    const pe = String(primaryContact.email || form.email || '').trim();
-    const pph = String(primaryContact.phone || form.phone || '').trim();
+    const pe = String(primaryContact.email || current.email || '').trim();
+    const pph = String(primaryContact.phone || current.phone || '').trim();
     if (pe && !isValidEmail(pe)) {
       setAlertModal({ isOpen: true, title: 'Invalid email', message: 'Primary contact email does not look valid.', variant: 'error' });
       return;
     }
-    if (form.company_email?.trim() && !isValidEmail(form.company_email.trim())) {
+    if (current.company_email?.trim() && !isValidEmail(current.company_email.trim())) {
       setAlertModal({ isOpen: true, title: 'Invalid email', message: 'Company email format is invalid.', variant: 'error' });
       return;
     }
@@ -1199,7 +1200,7 @@ const CrmPage = ({ user, onLogout, onUserUpdate }) => {
       });
       return;
     }
-    if (form.website?.trim() && !isValidUrlLoose(form.website)) {
+    if (current.website?.trim() && !isValidUrlLoose(current.website)) {
       setAlertModal({ isOpen: true, title: 'Invalid website', message: 'Enter a valid website URL.', variant: 'error' });
       return;
     }
@@ -3371,6 +3372,11 @@ const CrmPage = ({ user, onLogout, onUserUpdate }) => {
                   onSendEmail={(templateKey) => {
                     setEmailComposerTemplateKey(templateKey || 'sales_call_follow_up');
                     setEmailComposerOpen(true);
+                  }}
+                  statusSaving={saving}
+                  onStatusCommit={async (status) => {
+                    setForm((f) => ({ ...f, status }));
+                    await saveRecord({ status });
                   }}
                 />
                 <div className="flex min-h-0 flex-1 flex-col">
