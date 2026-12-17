@@ -26,7 +26,7 @@ module Api
       end
 
       test "a company sees the score, band and disclaimer on a technician profile" do
-        _user, profile = create_technician!
+        _user, profile = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 3)
 
         get "/api/v1/technicians/#{profile.id}", headers: auth_header_for(@company_user)
@@ -46,7 +46,7 @@ module Api
       end
 
       test "the payload never calls a technician certified or qualified" do
-        _user, profile = create_technician!
+        _user, profile = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 4)
 
         get "/api/v1/technicians/#{profile.id}", headers: auth_header_for(@company_user)
@@ -60,7 +60,7 @@ module Api
       end
 
       test "a company sees the category breakdown on the full profile" do
-        _user, profile = create_technician!
+        _user, profile = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 4)
 
         get "/api/v1/technicians/#{profile.id}", headers: auth_header_for(@company_user)
@@ -74,7 +74,7 @@ module Api
       end
 
       test "the directory card carries the score without the category breakdown" do
-        _user, profile = create_technician!
+        _user, profile = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 2)
 
         get "/api/v1/technicians", headers: auth_header_for(@company_user)
@@ -89,7 +89,7 @@ module Api
       end
 
       test "a company sees only the designated public result, not the attempt history" do
-        _user, profile = create_technician!
+        _user, profile = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 1)
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 4)
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 2)
@@ -110,7 +110,7 @@ module Api
           slug: "company_view_plumbing", title: "Plumbing Knowledge Assessment", trade_type: "Plumber",
           categories: { "fixtures" => { name: "Fixtures", blueprint: 2, bank: 4 } }
         )
-        _user, profile = create_technician!(trade_type: "Plumber")
+        _user, profile = create_technician!(directory_ready: true, trade_type: "Plumber")
         # Specialty lets them take the HVAC bank too; primary trade still headlines.
         profile.update!(specialties: ["HVAC Technician"])
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 4)
@@ -128,7 +128,7 @@ module Api
       end
 
       test "a technician with no completed assessment reports an empty block, not an error" do
-        _user, profile = create_technician!
+        _user, profile = create_technician!(directory_ready: true)
 
         get "/api/v1/technicians/#{profile.id}", headers: auth_header_for(@company_user)
 
@@ -141,7 +141,7 @@ module Api
       end
 
       test "an in-progress attempt is not visible to companies" do
-        _user, profile = create_technician!
+        _user, profile = create_technician!(directory_ready: true)
         Assessments::StartAttempt.call(technician_profile: profile, assessment: @assessment)
 
         get "/api/v1/technicians/#{profile.id}", headers: auth_header_for(@company_user)
@@ -151,7 +151,7 @@ module Api
       end
 
       test "the dedicated results endpoint serves companies, admins and the owner" do
-        user, profile = create_technician!
+        user, profile = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 3)
         admin = create_assessment_admin!
 
@@ -164,8 +164,8 @@ module Api
       end
 
       test "another technician cannot read someone else's results" do
-        _user, profile = create_technician!
-        other_user, = create_technician!
+        _user, profile = create_technician!(directory_ready: true)
+        other_user, = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 3)
 
         get "/api/v1/technicians/#{profile.id}/assessment_results", headers: auth_header_for(other_user)
@@ -174,7 +174,7 @@ module Api
       end
 
       test "the results endpoint requires authentication" do
-        _user, profile = create_technician!
+        _user, profile = create_technician!(directory_ready: true)
 
         get "/api/v1/technicians/#{profile.id}/assessment_results"
 
@@ -182,7 +182,7 @@ module Api
       end
 
       test "no company-facing payload exposes answer-key data" do
-        _user, profile = create_technician!
+        _user, profile = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 3)
 
         [
@@ -202,8 +202,8 @@ module Api
       # --- Directory filters -------------------------------------------------
 
       test "technicians can be filtered to those who completed an assessment" do
-        _u1, completed = create_technician!
-        _u2, not_completed = create_technician!
+        _u1, completed = create_technician!(directory_ready: true)
+        _u2, not_completed = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: completed, assessment: @assessment, correct_count: 3)
 
         get "/api/v1/technicians?assessment_completed=true", headers: auth_header_for(@company_user)
@@ -219,8 +219,8 @@ module Api
           slug: "filter_plumbing", trade_type: "Plumber",
           categories: { "fixtures" => { name: "Fixtures", blueprint: 2, bank: 4 } }
         )
-        _u1, hvac_tech = create_technician!
-        _u2, plumbing_tech = create_technician!(trade_type: "Plumber")
+        _u1, hvac_tech = create_technician!(directory_ready: true)
+        _u2, plumbing_tech = create_technician!(directory_ready: true, trade_type: "Plumber")
         complete_attempt!(technician_profile: hvac_tech, assessment: @assessment, correct_count: 3)
         complete_attempt!(technician_profile: plumbing_tech, assessment: plumbing, correct_count: 2)
 
@@ -232,8 +232,8 @@ module Api
       end
 
       test "technicians can be filtered by a minimum score" do
-        _u1, high = create_technician!
-        _u2, low = create_technician!
+        _u1, high = create_technician!(directory_ready: true)
+        _u2, low = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: high, assessment: @assessment, correct_count: 4)
         complete_attempt!(technician_profile: low, assessment: @assessment, correct_count: 1)
 
@@ -245,8 +245,8 @@ module Api
       end
 
       test "technicians can be filtered by score band" do
-        _u1, strong = create_technician!
-        _u2, weak = create_technician!
+        _u1, strong = create_technician!(directory_ready: true)
+        _u2, weak = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: strong, assessment: @assessment, correct_count: 4)
         complete_attempt!(technician_profile: weak, assessment: @assessment, correct_count: 1)
 
@@ -258,8 +258,8 @@ module Api
       end
 
       test "technicians can be filtered by a category score" do
-        _u1, safety_strong = create_technician!
-        _u2, safety_weak = create_technician!
+        _u1, safety_strong = create_technician!(directory_ready: true)
+        _u2, safety_weak = create_technician!(directory_ready: true)
 
         # Same overall score, opposite category strengths.
         answer_by_category(safety_strong, correct_category: "safety")
@@ -274,8 +274,8 @@ module Api
       end
 
       test "assessment filters compose with each other" do
-        _u1, match = create_technician!
-        _u2, wrong_score = create_technician!
+        _u1, match = create_technician!(directory_ready: true)
+        _u2, wrong_score = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: match, assessment: @assessment, correct_count: 4)
         complete_attempt!(technician_profile: wrong_score, assessment: @assessment, correct_count: 1)
 
@@ -287,8 +287,8 @@ module Api
       end
 
       test "the directory is unchanged when no assessment filter is sent" do
-        _u1, with_result = create_technician!
-        _u2, without_result = create_technician!
+        _u1, with_result = create_technician!(directory_ready: true)
+        _u2, without_result = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: with_result, assessment: @assessment, correct_count: 3)
 
         get "/api/v1/technicians", headers: auth_header_for(@company_user)
@@ -300,7 +300,7 @@ module Api
       end
 
       test "an unknown assessment slug filter returns nothing rather than everything" do
-        _user, profile = create_technician!
+        _user, profile = create_technician!(directory_ready: true)
         complete_attempt!(technician_profile: profile, assessment: @assessment, correct_count: 3)
 
         get "/api/v1/technicians?assessment_slug=nonexistent", headers: auth_header_for(@company_user)
